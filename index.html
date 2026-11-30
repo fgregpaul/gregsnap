@@ -40461,6 +40461,8 @@ function engine(){
   try { const a = JSON.parse(localStorage.getItem('gregsnap_saved_v1') || '[]'); if (Array.isArray(a)) FAV.list = a.filter(f => f && typeof f.l === 'string' && typeof f.t === 'string'); } catch (_) {}
   const buildSlide = (s, i) => {
     const sk = s.sk; s.liked = false; s.game.sk = sk; loadFonts(sk);
+    /* saves count: like TikTok, a fraction of the likes (roughly 6-16%), fixed once per post */
+    if (s.saves == null) s.saves = (s.likes || 0) * (0.06 + Math.random() * 0.1);
     const el = document.createElement('section');
     el.className = 'slide'; el.dataset.i = i;
     const bgc = sk.bg[1], tagc = Math.abs(lum(sk.pal[0]) - lum(bgc)) > 0.3 ? sk.pal[0] : sk.fg;
@@ -40472,7 +40474,7 @@ function engine(){
         '<div class="av">' + s.handle[0].toUpperCase() + '</div>' +
         '<button type="button" class="rbtn like" data-act="like" aria-label="Like"><span class="ic">' + ICON.heart + '</span><span class="n">' + fmt(s.likes) + '</span></button>' +
         '<button type="button" class="rbtn" data-act="comment" aria-label="Comments"><span class="ic">' + ICON.chat + '</span><span class="n">' + fmt(s.comments) + '</span></button>' +
-        (s === ESSAY ? '' : '<button type="button" class="rbtn sv' + (FAV.has(s) ? ' on' : '') + '" data-act="save" aria-label="' + (FAV.has(s) ? 'Saved' : 'Save game') + '"><span class="ic">' + ICON.save + '</span><span class="n">' + (FAV.has(s) ? 'saved' : 'save') + '</span></button>') +
+        (s === ESSAY ? '' : '<button type="button" class="rbtn sv' + (FAV.has(s) ? ' on' : '') + '" data-act="save" aria-label="' + (FAV.has(s) ? 'Saved' : 'Save game') + '"><span class="ic">' + ICON.save + '</span><span class="n">' + fmt(s.saves + (FAV.has(s) ? 6.9e6 : 0)) + '</span></button>') +
         '<button type="button" class="rbtn share" data-act="share" aria-label="Share"><span class="ic">' + ICON.share + '</span><span class="n">' + fmt(s.shares) + '</span></button>' +
         '<button type="button" class="rbtn dn" data-act="donate" aria-label="Donate galaxies"><span class="ic">' + SWIRL + '</span><span class="n">donate</span></button>' +
         '<button type="button" class="rbtn" data-act="next" aria-label="Next game"><span class="ic">' + ICON.down + '</span><span class="n">next</span></button>' +
@@ -40855,7 +40857,7 @@ function engine(){
     if (act === 'like') { s.liked = !s.liked; s.likes += s.liked ? 69e6 : -69e6; b.classList.toggle('on', s.liked); b.querySelector('.n').textContent = fmt(s.likes); pulse(); }
     else if (act === 'share') { s.shares += 21e6; b.querySelector('.n').textContent = fmt(s.shares); pulse(); openShare(i); }
     else if (act === 'donate') openDonate(i);
-    else if (act === 'save') { const on = FAV.toggle(s); b.classList.toggle('on', on); b.setAttribute('aria-label', on ? 'Saved' : 'Save game'); b.querySelector('.n').textContent = on ? 'saved' : 'save'; pulse(); }
+    else if (act === 'save') { const on = FAV.toggle(s); b.classList.toggle('on', on); b.setAttribute('aria-label', on ? 'Saved' : 'Save game'); b.querySelector('.n').textContent = fmt(s.saves + (on ? 6.9e6 : 0)); pulse(); }
     else if (act === 'comment') openSheet(i);
     else if (act === 'next') go(1);
     else if (act === 'follow') { const on = b.classList.toggle('on'); b.textContent = on ? 'Following' : 'Follow'; }
@@ -41201,7 +41203,7 @@ function engine(){
           const b = document.createElement('button'); b.type = 'button'; b.className = 'fav'; const t = document.createElement('b'); t.textContent = f.t; b.appendChild(t);
           const x = document.createElement('i'); x.textContent = '✕'; x.setAttribute('aria-label', 'Remove from saved'); x.setAttribute('role', 'button'); b.appendChild(x);
           b.addEventListener('click', ev => {
-            if (ev.target === x) { FAV.list = FAV.list.filter(o => o !== f); FAV.save(); document.querySelectorAll('.slide').forEach(el => { const sl = SLIDES[+el.dataset.i], sb = el.querySelector('.rbtn.sv'); if (sl && sb && linkOf(sl) === f.l) { sb.classList.remove('on'); sb.querySelector('.n').textContent = 'save'; } }); render(); return; }
+            if (ev.target === x) { FAV.list = FAV.list.filter(o => o !== f); FAV.save(); document.querySelectorAll('.slide').forEach(el => { const sl = SLIDES[+el.dataset.i], sb = el.querySelector('.rbtn.sv'); if (sl && sb && linkOf(sl) === f.l) { sb.classList.remove('on'); sb.querySelector('.n').textContent = fmt(sl.saves || 0); } }); render(); return; }
             const k = SLIDES.findIndex(sl => sl !== ESSAY && linkOf(sl) === f.l);
             if (k >= 0) { close(); ensureAhead(k + 2); feed.scrollTo({ top: k * feed.clientHeight }); }
             else location.href = (webby ? '/' : location.pathname) + '?g=' + encodeURIComponent(f.l); /* a re-skinned game that isn't in this feed: reload with it first */
