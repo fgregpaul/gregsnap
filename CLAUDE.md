@@ -132,7 +132,7 @@ Minimum before merging:
 - Real touch input: use CDP `Input.dispatchTouchEvent` (synthetic mouse clicks miss touch-only bugs).
 - Google Fonts fail to load in the sandbox. That's expected, not a bug.
 
-## Game list (148 hand-made games, shuffled into the feed on each load)
+## Game list (149 hand-made games, shuffled into the feed on each load)
 
 Plus the 7 Galaxy Casino games (Blackjack, Hold'em, Roulette, Slots, Crash, Mines, Cluck Cross — a chicken-crossing-the-road multiplier game inspired by Shuffle's chicken game) and the endless re-skinned games after them.
 
@@ -213,6 +213,7 @@ Plus the 7 Galaxy Casino games (Blackjack, Hold'em, Roulette, Slots, Crash, Mine
 | Hue Hop | Color Switch | `hue` |
 | Jade Pairs | mahjong solitaire (Vita Mahjong): big easy-to-read tiles, 26 drawn faces, blocked tiles shaded. Layouts in half-tile units (`shape(lvl)`), `deal()` assigns faces by removing random free pairs so every deal is solvable; Shuffle re-deals the remaining tiles and lays them out flat if they can't be dealt where they are. Hint / Shuffle / Restart. Level in `gregsnap_jadepairs_v1` | `mahjong` |
 | Jet Lab | jetpack runners (hold to fly up, let go to fall down an endless lab hallway: night-city windows, LAB signs, hazard-striped floor). Zappers (horizontal / vertical / diagonal / spinning, segment-vs-circle hit), missiles with a blinking warning that follows your height then locks, coin blocks and waves. Speed ramps 270 to 560. Death = tumble and slide to a stop. Best distance + coin total in `gregsnap_jetlab_v1`. `hold: true` | `jetlab` |
+| jumperdude | the owner's own MakeCode Arcade game, ported (`makeJumperDude`): his art, maps (`LV`: level1, level9, level11) and physics (gravity 500, jump -200, walk 100, wall jump 150; moveSprite-style momentum), decoded from the project's saved PNG. Lava = "you suck", trophy = "you won!", hidden wings = free flight, a red-block route to the "only way out:" sign and a black void. Keep it faithful to the original. `hold` + `noVeil` | `jumperdude` |
 | Kickoff Five | 5-a-side indoor football seen from straight above (Sensible Soccer feel, original look). Walls bounce, goals are gaps; you control the blue player nearest the ball (an idle controlled player follows the team AI at 70% speed so you're never frozen). PASS picks the teammate you point at (SWAP without the ball), hold SHOOT for power (SLIDE tackle without the ball). Keepers read shots. 3-minute match; W/D/L saved in `gregsnap_kickofffive_v1` | `futsal` |
 | Kitchen Panic | co-op chaos-cooking games (Overcooked-style), solo. 9x8 kitchen: ingredient crates (bun, patty, lettuce, tomato, cheese), two chopping boards (hold CHOP), two stoves (cooked at 5 s, burnt at 13 s, warning from 9 s), plate stack, bin, serve window. Tickets for burger, cheeseburger, deluxe and salad with timers; tip depends on time left, a lost ticket is -10. 2.5-minute shift, 1-3 stars. Drag to walk, GRAB / CHOP; keys WASD + E + Space. Best in `gregsnap_kitchenpanic_v1` | `chefrush` |
 | Lanes | Crossy Road | `cross` |
