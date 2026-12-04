@@ -1,0 +1,41 @@
+  /* ---------- Roulette (single zero) ---------- */
+  function makeRoulette(sk) {
+    const WHEEL = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26], RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
+    const colOf = n => n === 0 ? '#1f9d55' : RED.has(n) ? '#d62839' : '#16161d';
+    const pays = (k, n) => { if (k[0] === 'n') return +k.slice(1) === n ? 36 : 0; if (n === 0) return 0; if (k === 'red') return RED.has(n) ? 2 : 0; if (k === 'black') return !RED.has(n) ? 2 : 0; if (k === 'odd') return n % 2 ? 2 : 0; if (k === 'even') return n % 2 ? 0 : 2; if (k === 'low') return n <= 18 ? 2 : 0; if (k === 'high') return n >= 19 ? 2 : 0; if (k[0] === 'd') return Math.ceil(n / 12) === +k[1] ? 3 : 0; return 0; };
+    return Object.assign({
+      sk, hold: true, title: 'Roulette', how: 'Pick a chip, tap the table to bet (numbers pay 35 to 1, colors and halves 1 to 1, dozens 2 to 1), then SPIN.',
+      state: 'ready', score: 1000, best: 1000, dead: 0, shake: 0, flash: 0, floats: [], chips: 1000,
+      geom() { const w = this.w, h = this.h; this.R = Math.min(70, w * 0.22, (h - 420) * 0.5 + 40); this.wy = 18 + this.R; this.ty = this.wy + this.R + 14; this.tw = w - 16; this.cwid = this.tw / 3; this.chh = Math.max(14, Math.floor((h - this.ty - 48 - 100) / 13)); this.oyb = this.ty + this.chh * 13 + 4; this.chipB = brow(8, h - 92, w - 16, 38, 4, 6); this.spinB = brow(8, h - 46, w - 16, 40, 2, 8); },
+      layout() { this.geom(); },
+      reset() { this.geom(); this.bets = {}; this.chip = 25; this.phase = 'bet'; this.wa = 0; this.ba = 0; this.hist = []; this.score = this.chips; this.floats = []; this.state = 'ready'; this.lastBets = null; },
+      enter() { this.reset(); },
+      cellKey(p) { const x = p[0] - 8, y = p[1] - this.ty; if (x < 0 || x > this.tw) return null; if (y >= 0 && y < this.chh) return 'n0'; const r = Math.floor(y / this.chh) - 1; if (r >= 0 && r < 12) return 'n' + (r * 3 + Math.floor(x / this.cwid) + 1);
+        const y2 = p[1] - this.oyb; if (y2 >= 0 && y2 < 24) return ['low', 'even', 'red', 'black', 'odd', 'high'][Math.floor(x / (this.tw / 6))]; if (y2 >= 26 && y2 < 50) return 'd' + (Math.floor(x / (this.tw / 3)) + 1); return null; },
+      total() { return Object.values(this.bets).reduce((a, b) => a + b, 0); },
+      spin() { if (this.phase !== 'bet') return; if (!this.total()) { if (this.lastBets && this.chips >= Object.values(this.lastBets).reduce((a, b) => a + b, 0)) { this.bets = Object.assign({}, this.lastBets); this.chips -= this.total(); } else return; } this.lastBets = Object.assign({}, this.bets); this.res = Math.floor(Math.random() * 37); this.phase = 'spin'; this.st = 0; this.w0 = this.wa; this.b0 = this.ba; sfx(330, 0.3, 0.03, 'sine'); },
+      settle() { const n = this.res; let won = 0; Object.keys(this.bets).forEach(k => { won += this.bets[k] * pays(k, n); }); const bet = this.total(); this.chips += won; this.score = this.chips; this.best = Math.max(this.best, this.chips); this.hist.unshift(n); if (this.hist.length > 10) this.hist.pop();
+        this.floats.push({ t: n + ' ' + (n === 0 ? 'green' : RED.has(n) ? 'red' : 'black') + (won ? '  +' + won : '  no win'), x: this.w / 2, y: this.wy + this.R + 4, age: 0, c: won > bet ? 'good' : 'bad' }); if (won > bet) JING('coin'); this.bets = {}; this.phase = 'bet'; },
+      bind(cv) { cv.addEventListener('pointerdown', e => { if (this.kick()) return; this.geom(); const p = ptrPos(cv, e); if (this.phase !== 'bet') return;
+        const vals = [5, 25, 100, 500]; for (let i = 0; i < 4; i++) if (inB(this.chipB[i], p)) { this.chip = vals[i]; sfx(700, 0.03, 0.02, 'sine'); return; }
+        if (inB(this.spinB[0], p)) { this.chips += this.total(); this.bets = {}; sfx(300, 0.05, 0.02, 'sine'); return; } if (inB(this.spinB[1], p)) { if (this.chips < 5 && !this.total()) this.loan(); else this.spin(); return; }
+        const k = this.cellKey(p); if (!k) return; if (this.chips < this.chip) { this.floats.push({ t: 'not enough ' + (this.casino ? 'galaxies' : 'chips'), x: p[0], y: p[1], age: 0, c: 'bad' }); return; } this.chips -= this.chip; this.bets[k] = (this.bets[k] || 0) + this.chip; this.score = this.chips; sfx(820, 0.03, 0.02, 'sine'); }); },
+      key(e) { if (e.type === 'keydown' && e.code === 'Space' && this.state === 'run') { this.spin(); return true; } return false; },
+      tick(dt) { this.decay(dt); if (this.state !== 'run') return; if (this.phase === 'spin') { this.st += dt; const T = 4.2, t = Math.min(1, this.st / T), ease = 1 - Math.pow(1 - t, 3); const idx = WHEEL.indexOf(this.res), pa = idx / 37 * TAU;
+          this.wa = this.w0 + ease * TAU * 2.2; const target = this.w0 + TAU * 2.2 + pa; this.ba = this.b0 + (target - TAU * 5 - this.b0) * ease - TAU * 0; this.ba = target - (1 - ease) * TAU * 6; if (Math.random() < dt * 8 * (1 - t)) sfx(1200 + rand(0, 400), 0.01, 0.01, 'sine'); if (t >= 1) this.settle(); } },
+      draw() {
+        const c = this.ctx, w = this.w, h = this.h, sk = SK, R = this.R, cx = w / 2, cy = this.wy; this.geom(); drawBg(c, w, h);
+        c.fillStyle = '#5a3a1e'; c.beginPath(); c.arc(cx, cy, R + 6, 0, TAU); c.fill(); for (let i = 0; i < 37; i++) { const a0 = this.wa + (i - 0.5) / 37 * TAU - Math.PI / 2, a1 = a0 + TAU / 37; c.fillStyle = colOf(WHEEL[i]); c.beginPath(); c.moveTo(cx, cy); c.arc(cx, cy, R, a0, a1); c.closePath(); c.fill(); const am = (a0 + a1) / 2; c.save(); c.translate(cx + Math.cos(am) * R * 0.84, cy + Math.sin(am) * R * 0.84); c.rotate(am + Math.PI / 2); c.fillStyle = '#fff'; c.font = '700 ' + Math.max(7, R * 0.12) + 'px sans-serif'; c.textAlign = 'center'; c.fillText(WHEEL[i], 0, 3); c.restore(); }
+        c.fillStyle = '#7a5230'; c.beginPath(); c.arc(cx, cy, R * 0.66, 0, TAU); c.fill(); c.fillStyle = '#c9a25a'; c.beginPath(); c.arc(cx, cy, R * 0.18, 0, TAU); c.fill();
+        { const t = this.phase === 'spin' ? Math.min(1, this.st / 4.2) : 1, br = R * (0.98 - 0.26 * Math.min(1, t * 1.4) * (t > 0.6 ? 1 : 0.4)), a = this.ba - Math.PI / 2; if (this.hist.length || this.phase === 'spin') dot(c, cx + Math.cos(a) * br, cy + Math.sin(a) * br, Math.max(3, R * 0.07), '#ffffff', { lw: 1 }); }
+        txt(c, this.chips + ' ' + (this.casino ? 'galaxies' : 'chips'), 10, 20, 13, sk.pal[1], 'left', MONO); txt(c, 'bet ' + this.total(), 10, 36, 11, sk.fg, 'left', MONO); this.hist.slice(0, 6).forEach((n, i) => { dot(c, w - 16 - i * 22, 18, 9, colOf(n), { lw: 1 }); txt(c, String(n), w - 16 - i * 22, 22, 9, '#fff', 'center', MONO); });
+        const chh = this.chh, cwid = this.cwid, x0 = 8, ty = this.ty;
+        const cell = (x, y, ww, hh, label, fill, key) => { c.fillStyle = fill; c.fillRect(x, y, ww, hh); c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 1; c.strokeRect(x, y, ww, hh); txt(c, label, x + ww / 2, y + hh / 2 + 4, Math.min(12, hh * 0.6), '#fff', 'center', MONO); const b = this.bets[key]; if (b) { dot(c, x + ww - 9, y + hh / 2, Math.min(8, hh * 0.42), sk.pal[1], { lw: 1.5 }); txt(c, b >= 1000 ? Math.round(b / 1000) + 'k' : String(b), x + ww - 9, y + hh / 2 + 3, 7, '#000', 'center', MONO); } };
+        cell(x0, ty, this.tw, chh, '0', '#1f9d55', 'n0'); for (let r = 0; r < 12; r++) for (let k = 0; k < 3; k++) { const n = r * 3 + k + 1; cell(x0 + k * cwid, ty + (r + 1) * chh, cwid, chh, String(n), colOf(n), 'n' + n); }
+        const lab = ['1-18', 'EVEN', 'RED', 'BLACK', 'ODD', '19-36'], keys = ['low', 'even', 'red', 'black', 'odd', 'high'], ow = this.tw / 6; keys.forEach((k, i) => cell(x0 + i * ow, this.oyb, ow, 24, lab[i], k === 'red' ? '#d62839' : k === 'black' ? '#16161d' : 'rgba(0,0,0,.25)', k)); [1, 2, 3].forEach(d => cell(x0 + (d - 1) * this.tw / 3, this.oyb + 26, this.tw / 3, 24, d === 1 ? '1st 12' : d === 2 ? '2nd 12' : '3rd 12', 'rgba(0,0,0,.25)', 'd' + d));
+        [5, 25, 100, 500].forEach((v, i) => cbtn(c, this.chipB[i], String(v), this.chip === v, sk)); cbtn(c, this.spinB[0], 'CLEAR', false, sk, this.phase !== 'bet'); cbtn(c, this.spinB[1], this.chips < 5 && !this.total() ? (this.casino ? 'GET GALAXIES' : 'BORROW 500') : this.total() ? 'SPIN' : this.lastBets ? 'SPIN (REPEAT BET)' : 'PLACE A BET', true, sk, this.phase !== 'bet');
+        drawFloats(c, this); flashFx(c, this); endVeil(this);
+      }
+    }, chipMix, MIX);
+  }
+
