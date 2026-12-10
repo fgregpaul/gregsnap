@@ -14444,7 +14444,7 @@ const SUMMIT_LEVELS = [
     const alive = () => G.crew.filter(c => c.alive), crewAlive = () => G.crew.filter(c => c.alive && !c.sab);
     const visR = c => c.sab ? 84 : G.lights > 0.5 ? 66 : 28;
     const canSee = (a, b) => { if (b.inVent) return false; const d = Math.hypot(a.x - b.x, a.y - b.y); return d < visR(a) && los(a.x, a.y - 4, b.x, b.y - 4); };
-    function remember(dt) { for (const c of G.crew) { if (!c.alive || !c.bot) continue; c.memT -= dt; if (c.memT > 0) continue; c.memT = 0.4; (c.hist = c.hist || []).push({ t: G.t, room: roomAt(c.x, c.y), p: placeOf(c.x, c.y) }); if (c.hist.length > 150) c.hist.shift(); for (const o of G.crew) { if (o === c || !o.alive || o.ghost) continue; if (canSee(c, o)) c.seen.push({ w: o.i, room: roomAt(o.x, o.y), p: placeOf(o.x, o.y), t: G.t }); } if (c.seen.length > 90) c.seen.splice(0, c.seen.length - 90);
+    function remember(dt) { for (const c of G.crew) { if (!c.alive || !c.bot) continue; c.memT -= dt; if (c.memT > 0) continue; c.memT = 0.4; (c.hist = c.hist || []).push({ t: G.t, room: roomAt(c.x, c.y), p: placeOf(c.x, c.y), k: c.st === 'task' && c.goal && c.goal.t && c.goal.t.k && !c.sab ? c.goal.t.k : null }); while (c.hist.length && G.t - c.hist[0].t > 400) c.hist.shift(); for (const o of G.crew) { if (o === c || !o.alive || o.ghost) continue; if (canSee(c, o)) c.seen.push({ w: o.i, room: roomAt(o.x, o.y), p: placeOf(o.x, o.y), x: o.x, y: o.y, t: G.t }); } { let k = 0; while (k < c.seen.length && G.t - c.seen[k].t > 400) k++; if (k) c.seen.splice(0, k); }
         for (const b of G.bodies) { if (b.found || c.sab) continue; if (Math.hypot(c.x - b.x, c.y - b.y) < visR(c) && los(c.x, c.y - 4, b.x, b.y)) { b.seenBy = b.seenBy || c.i; b.seenT = b.seenT || G.t; } } } }
     function doKill(k, v) { v.alive = false; v.inVent = false; const b = { ci: v.ci, i: v.i, x: v.x, y: v.y, t: G.t, room: roomAt(v.x, v.y), killer: k.i }; G.bodies.push(b); sfx(120, 0.25, 0.08, 'sawtooth'); sfx(70, 0.3, 0.06, 'square');
       for (const c of G.crew) if (c.bot && c.alive && !c.sab && c !== v && Math.hypot(c.x - v.x, c.y - v.y) < visR(c) && los(c.x, c.y - 4, v.x, v.y - 4)) { c.sawKill = { k: k.i, v: v.i, p: placeOf(v.x, v.y) }; b.seenBy = c.i; b.seenT = G.t - 0.6; }
@@ -14483,8 +14483,9 @@ const SUMMIT_LEVELS = [
     function callMeeting(by, body) { if (G.meeting || G.end) return; G.bodies.forEach(b => b.found = true); G.task = null; G.vent = null; G.mapOpen = false; const crew = G.crew, live = alive();
       const lines = []; const say = (c, s, a, w) => { lines.push({ c: c.i, s, a: a == null ? -1 : a, w: w || 0 }); }; const sys = s => lines.push({ c: -1, s, a: -1, w: 0 });
       const bt = body ? body.t : G.t, bp = body ? placeOf(body.x, body.y) : null, vn = body ? COLS[body.ci][0] : '', nm = i => crew[i].name;
-      const was = (c, t) => { const h = (c.hist || []).filter(x => Math.abs(x.t - t) < 2.5); return h.length ? h[h.length - 1].p : placeOf(c.x, c.y); };
-      const doing = (c, p) => c.goal && c.goal.t && c.goal.t.k && !c.goal.wander && c.goal.t.room >= 0 && ROOMS[c.goal.t.room].n === p ? TNAME[c.goal.t.k] : null;
+      const was = (c, t) => { const e = memAt(c, t); return e ? e.p : placeOf(c.x, c.y); };
+      // only claim a task if the bot really was doing it then
+      const doing = (c, p) => { const e = memAt(c, bt); return e && e.k && e.p === p ? TNAME[e.k] : null; };
       if (body) { sys(vn + ' WAS FOUND DEAD ' + inP(bp) + '. ' + (by.i === G.me ? 'YOU REPORTED IT.' : nm(by.i) + ' REPORTED IT.')); if (by.bot) say(by, pick(['I JUST FOUND ' + vn + ' ' + inP(bp) + '.', 'BODY ' + inP(bp) + '! ITS ' + vn + '.'])); }
       else { sys(by.i === G.me ? 'YOU CALLED AN EMERGENCY MEETING.' : nm(by.i) + ' CALLED AN EMERGENCY MEETING.'); if (by.bot) say(by, 'I PRESSED THE BUTTON. EVERYONE SAY WHERE YOU WERE.'); }
       const said = {};
@@ -14494,9 +14495,13 @@ const SUMMIT_LEVELS = [
         if (c === by && body) continue;
         const near = body ? c.seen.filter(s => s.p === bp && Math.abs(s.t - bt) < 14 && crew[s.w].alive && s.w !== c.i) : [];
         if (near.length) { const s = near[near.length - 1], ago = Math.max(2, Math.round(G.t - s.t)); say(c, 'I SAW ' + nm(s.w) + ' ' + inP(bp) + ' ABOUT ' + ago + ' SECONDS AGO.', s.w, 34); continue; }
-        const withMe = c.seen.filter(s => Math.abs(s.t - bt) < 6 && crew[s.w].alive && s.w !== c.i);
-        if (withMe.length && Math.random() < 0.6) { const s = withMe[withMe.length - 1]; say(c, 'I WAS WITH ' + nm(s.w) + ' ' + inP(s.p) + '. ' + nm(s.w) + ' IS SAFE.', s.w, -30); continue; }
-        const wr = was(c, bt), dt2 = doing(c, wr); say(c, dt2 && Math.random() < 0.6 ? 'I WAS ' + inP(wr) + ' DOING ' + dt2 + '.' : pick(['I WAS ' + inP(wr) + '. I DIDNT SEE ANYONE.', 'I WAS ' + inP(wr) + ' ALONE. NO INFO.']), -1, 0); }
+        const withMe = c.seen.filter(s => Math.abs(s.t - bt) < 4 && crew[s.w].alive && s.w !== c.i);
+        // an alibi only counts if they were seen too far from the body to have done it
+        const cleared = s => body && s.x != null && Math.hypot(s.x - body.x, s.y - body.y) > 16 + 60 * Math.abs(s.t - bt);
+        const wr = was(c, bt), dt2 = doing(c, wr);
+        if (withMe.length && Math.random() < 0.6) { const s = withMe[withMe.length - 1]; say(c, 'I WAS WITH ' + nm(s.w) + ' ' + inP(s.p) + '.' + (cleared(s) ? ' ' + nm(s.w) + ' IS SAFE.' : ''), s.w, cleared(s) ? -30 : -10); continue; }
+        if (withMe.length) { const s = withMe[withMe.length - 1]; say(c, dt2 ? 'I WAS ' + inP(wr) + ' DOING ' + dt2 + '. ' + nm(s.w) + ' WAS AROUND TOO.' : 'I WAS ' + inP(wr) + '. ' + nm(s.w) + ' WAS AROUND.', s.w, -8); continue; }
+        say(c, dt2 && Math.random() < 0.6 ? 'I WAS ' + inP(wr) + ' DOING ' + dt2 + '.' : pick(['I WAS ' + inP(wr) + '. I DIDNT SEE ANYONE.', 'I WAS ' + inP(wr) + ' ALONE. NO INFO.']), -1, 0); }
       // the saboteur bot slots its line in somewhere natural
       const S = crew[G.sab]; if (S.alive && S.bot) { const ins = l => { const lo = body && by.bot ? 2 : 1, k = Math.min(lines.length, lo + Math.floor(Math.random() * Math.max(1, lines.length - lo + 1))); lines.splice(k, 0, l); };
         const accused = lines.filter(l => l.a === S.i && l.w > 50);
@@ -14509,13 +14514,15 @@ const SUMMIT_LEVELS = [
       Object.keys(top).forEach(k => { const c = crew[k]; if (!c.bot || c.sab || !c.alive || top[k] > 85 || lines.some(l => l.c === c.i && l.w === 0)) return; lines.push({ c: c.i, s: 'IT WASNT ME. I WAS ' + inP(was(c, bt)) + '.', a: -1, w: 0 }); });
       G.meeting = { lines, shown: 1, revT: 0, tEnd: 30, said: 0, skipBias: 0, bt, t: 0, by: by.i, body, votes: null, myVote: null, phase: 'talk', res: null, bp, say: null }; G.mode = 'meeting'; sfx(330, 0.2, 0.06, 'triangle'); setTimeout(() => sfx(330, 0.2, 0.06, 'triangle'), 220); }
     /* ---------- you get to talk too: quick-chat lines, and the bots react to them ---------- */
-    const wasAt = (c, t) => { const h = (c.hist || []).filter(x => Math.abs(x.t - t) < 2.5); return h.length ? h[h.length - 1].p : placeOf(c.x, c.y); };
+    const memAt = (c, t) => { let best = null, bd = 1e9; for (const x of (c.hist || [])) { const d = Math.abs(x.t - t); if (d < bd) { bd = d; best = x; } } return best; };
+    const wasAt = (c, t) => { const e = memAt(c, t); return e ? e.p : placeOf(c.x, c.y); };
     const samePlace = (a, b) => a === b || (a.startsWith('HALL') && b.startsWith('HALL'));
     function playerSay(kind, arg) { const m = G.meeting, P = G.crew[G.me]; if (!m || m.phase !== 'talk' || !P.alive || m.said >= 3) return; m.said++;
       const crew = G.crew, live = alive(), bt = m.bt, bp = m.bp, out = [], L = (c, s, a, w) => out.push({ c: c.i, s, a: a == null ? -1 : a, w: w || 0 }), bots = shuf(live.filter(c => c.bot));
       if (kind === 'room') { const R = arg; L(P, 'I WAS ' + (R === 'HALLS' ? 'IN THE HALLS' : 'IN ' + R) + '.', -1, 0); let n = 0;
-        for (const c of bots) { if (c.sab || n >= 2) continue; const s = c.seen.filter(s => s.w === G.me && Math.abs(s.t - bt) < 5).pop(); if (!s) continue; n++;
-          if (samePlace(s.p, R === 'HALLS' ? 'HALL' : R)) L(c, 'TRUE. I SAW CYAN ' + inP(s.p) + '.', G.me, -25); else L(c, 'THATS A LIE. I SAW CYAN ' + inP(s.p) + '.', G.me, 70); }
+        for (const c of bots) { if (c.sab || n >= 2) continue; const ss = c.seen.filter(s => s.w === G.me && Math.abs(s.t - bt) < 5); if (!ss.length) continue; n++;
+          const match = ss.find(s => samePlace(s.p, R === 'HALLS' ? 'HALL' : R)), s = ss.reduce((a, b) => Math.abs(b.t - bt) < Math.abs(a.t - bt) ? b : a);
+          if (match) L(c, 'TRUE. I SAW CYAN ' + inP(match.p) + '.', G.me, -25); else L(c, 'THATS A LIE. I SAW CYAN ' + inP(s.p) + '.', G.me, 70); }
         if (bp && R !== 'HALLS' && R === bp) { const c = bots.find(c => !c.sab); if (c) L(c, 'WAIT. THATS WHERE THE BODY WAS.', G.me, 14); }
         const S = crew[G.sab]; if (S.alive && S.bot && S.i !== G.me && Math.random() < 0.35 && !out.some(l => l.w > 50)) L(S, 'I DONT REMEMBER SEEING CYAN THERE.', G.me, 18); }
       else if (kind === 'with') { const X = crew[arg]; L(P, 'I WAS WITH ' + X.name + '.', arg, -12);
@@ -14612,6 +14619,14 @@ const SUMMIT_LEVELS = [
     /* ---------- drawing the ship ---------- */
     let CX = 0, CY = 0, GX = 0, GY = 0, GW = 0, GH = 0, PSZ = 2;
     const WALLC = HX('#1a1e2a'), WALLF = HX('#3a4256'), WALLT = HX('#5a647c'), HALLF = HX('#4a5064'), HALLD = HX('#40465a'), INK = HX('#0e0c16'), W_ = HX('#ffffff');
+    // what you can see: NR rays from your eye, each stopped by the first wall (so nobody shows through walls)
+    const NR = 360, RAY = new Float32Array(NR); let EYE = { x: 0, y: 0, r: 0 };
+    function castView(P) { const r = visR(P); let ex = P.x, ey = P.y - 3; if (!walk(ex, ey)) ey = P.y; EYE = { x: ex, y: ey, r };
+      for (let k = 0; k < NR; k++) { const a = k / NR * TAU - Math.PI, dx = Math.cos(a), dy = Math.sin(a); let d = 0; while (d < r + 12 && walk(ex + dx * d, ey + dy * d)) d += 1; RAY[k] = d; } }
+    const rayAt = (dx, dy) => RAY[Math.round((Math.atan2(dy, dx) + Math.PI) / TAU * NR) % NR];
+    // a world point is in view if it's inside your vision circle and no wall is in the way
+    const inView = (wx, wy) => { const dx = wx - EYE.x, dy = wy - EYE.y, d = Math.hypot(dx, dy); return d < EYE.r && d <= rayAt(dx, dy) + 1; };
+    const charSeen = (P, c) => c.inVent ? false : (inView(c.x, c.y - 4) || inView(c.x, c.y - 9) || inView(c.x, c.y));
     function drawShip(t) { const tx0 = Math.floor(CX / T), ty0 = Math.floor(CY / T), tx1 = Math.ceil((CX + LW) / T), ty1 = Math.ceil((CY + LH) / T);
       for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) { const X = tx * T - CX, Y = ty * T - CY, f = tile(tx, ty) === FLOOR, rid = (tx >= 0 && ty >= 0 && tx < MW && ty < MH) ? ROOMID[ty * MW + tx] : -1;
         for (let j = 0; j < T; j++) { const yy = Y + j; if (yy < 0 || yy >= LH) continue; for (let i = 0; i < T; i++) { const xx = X + i; if (xx < 0 || xx >= LW) continue; let c;
@@ -14625,11 +14640,14 @@ const SUMMIT_LEVELS = [
       { const X = BUTTON.x - CX, Y = BUTTON.y - CY; for (let j = -7; j <= 7; j++) for (let i = -10; i <= 10; i++) if ((i / 10) ** 2 + (j / 7) ** 2 <= 1) PX(X + i, Y + j, HX('#8a6a4a')); for (let j = -3; j <= 2; j++) for (let i = -3; i <= 3; i++) if (i * i + j * j <= 9) PX(X + i, Y + j - 1, j < 0 ? HX('#ff6a6a') : HX('#c8303a')); }
       { const X = LIGHTS.x - CX, Y = LIGHTS.y - CY; BOX(X - 5, Y - 8, 11, 11, HX('#4a4a30'), INK); RF(X - 3, Y - 6, 2, 3, HX('#ffd23f')); RF(X + 1, Y - 6, 2, 3, G.lights > 0.5 ? HX('#7dffa0') : HX('#ff3a3a')); }
       { const X = REACT.x - CX, Y = REACT.y - CY; BOX(X - 5, Y - 8, 12, 12, HX('#2a3a5a'), INK); RF(X - 2, Y - 5, 6, 6, G.reactor ? ((Math.floor(t * 6) & 1) ? HX('#ff3a3a') : HX('#ffd23f')) : HX('#3ad8d8')); }
-      G.bodies.forEach(b => { if (b.found) return; blitC(charSpr(b.ci, 0, true), b.x - CX, b.y - CY, false); });
-      const list = G.crew.filter(c => (c.alive && !c.inVent && (P.ghost || P.sab || c === P || canSee(P, c))) || (c.ghost && P.ghost && c !== P) || (c === P)).sort((a, b) => a.y - b.y);
+      castView(P);
+      G.bodies.forEach(b => { if (b.found) return; if (!P.ghost && !inView(b.x, b.y - 2) && !inView(b.x, b.y - 6)) return; blitC(charSpr(b.ci, 0, true), b.x - CX, b.y - CY, false); });
+      const list = G.crew.filter(c => (c.alive && !c.inVent && (P.ghost || c === P || charSeen(P, c))) || (c.ghost && P.ghost && c !== P) || (c === P)).sort((a, b) => a.y - b.y);
       for (const c of list) { if (c.inVent && c !== P) continue; if (c === P && P.inVent) continue; const fr = c.anim > 0 ? 1 + (Math.floor(c.anim) & 1) : 0; blitC(charSpr(c.ci, fr, false), c.x - CX, c.y - CY, c.vx < -0.1, c.ghost); if (c !== P || true) { const nm = c === P ? 'YOU' : c.name; PT(nm, c.x - CX, c.y - CY - 20, 1, c.sab && P.sab && c !== P ? HX('#ff5a5a') : c === P ? HX('#7dfaff') : W_, INK, 'c'); } }
       // darkness outside your vision
-      if (!P.ghost) { const r = visR(P), cx = P.x - CX, cy = P.y - 4 - CY, r2 = r * r, r2b = (r + 10) * (r + 10); for (let y = 0; y < LH; y++) { const dy = y - cy; for (let x = 0; x < LW; x++) { const dx = x - cx, d2 = dx * dx + dy * dy; if (d2 < r2) continue; const o = y * LW + x; if (d2 < r2b) { if (((x + y) & 1) === 0) B32[o] = DK(B32[o], 0.35); } else B32[o] = DK(B32[o], 0.28); } } } }
+      // (walls cast shadows: floor behind a wall stays dark; the wall you're looking at stays lit)
+      if (!P.ghost) { const r = visR(P), cx = EYE.x - CX, cy = EYE.y - CY, r2 = r * r, r2b = (r + 10) * (r + 10); for (let y = 0; y < LH; y++) { const dy = y - cy; for (let x = 0; x < LW; x++) { const dx = x - cx, d2 = dx * dx + dy * dy, o = y * LW + x; if (d2 < r2b) { const d = Math.sqrt(d2), rd = rayAt(dx, dy), wx = x + CX, wy = y + CY, lim = walk(wx, wy) ? rd + 1 : rd + T;
+              if (d > lim) { B32[o] = DK(B32[o], 0.28); continue; } if (d2 < r2) continue; if (((x + y) & 1) === 0) B32[o] = DK(B32[o], 0.35); } else B32[o] = DK(B32[o], 0.28); } } } }
     function banner(a, b, bg, fg, y) { const w = Math.min(Math.floor(GW - 16), Math.max(tw(a), tw(b)) + 12), x = Math.floor(GX + (GW - w) / 2); y = Math.floor(y); BOX(x, y, w, 18, bg, INK, BL(bg, fg, 0.3)); PT(a, GX + GW / 2, y + 3, 1, fg, null, 'c'); PT(b, GX + GW / 2, y + 10, 1, HX('#e8e4d8'), null, 'c'); }
     function tri(x, y, a, col) { for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) { const u = i * Math.cos(-a) - j * Math.sin(-a), v = i * Math.sin(-a) + j * Math.cos(-a); if (u > 3.5 || u < -2.5 || Math.abs(v) > (3.5 - u) * 0.75) continue; PX(x + i, y + j, (u > 2.4 || u < -1.6 || Math.abs(v) > (3.5 - u) * 0.75 - 1) ? INK : col); } }
     function edgeArrow(wx, wy, col, t, small) { const P = me(), sx = wx - CX, sy = wy - CY - 4, L = GX + 8, Rr = GX + GW - 8, Tp = GY + 34, Bt = GY + GH - 50;
