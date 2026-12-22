@@ -38,42 +38,6 @@
     }, MIX);
   }
 
-  function makeGP(sk) {
-    const LAPS = 3, NC = 4;
-    return Object.assign({
-      sk, hold: true, title: 'Grand Prix', how: 'Hold left or right to steer between lanes. Dodge oil and traffic. 3 laps, beat the field.',
-      state: 'ready', score: 0, best: 0, dead: 0, shake: 0, flash: 0, floats: [], cars: [], oil: [], t: 0, steer: 0, fin: false, place: 0,
-      geom() { this.cx = this.w / 2; this.cy = this.h / 2 + 6; this.tw = Math.min(this.w * 0.12, 40); this.rx = this.w / 2 - this.tw - 14; this.ry = this.h / 2 - this.tw - 40; },
-      layout() { this.geom(); },
-      reset() { this.geom(); this.cars = []; for (let i = 0; i < NC; i++) this.cars.push({ me: i === 0, p: -i * 0.012, lat: (i % 3 - 1) * 0.55, sp: i === 0 ? 0 : 0.0 + 0.105 + i * 0.004, v: 0, lap: 0, hue: i, slow: 0, t: 0 }); this.oil = []; for (let i = 0; i < 9; i++) this.oil.push({ p: rand(0.05, 0.98) * 1, lat: rand(-0.7, 0.7) }); this.t = 0; this.steer = 0; this.fin = false; this.score = 0; this.place = 4; this.floats = []; this.state = 'ready'; },
-      enter() { this.reset(); },
-      pos(p, lat) { const a = p * TAU - Math.PI / 2; const nx = Math.cos(a), ny = Math.sin(a), k = this.tw * lat; return { x: this.cx + (this.rx + k * 0.5 * 1) * nx + 0, y: this.cy + (this.ry + k * 0.5) * ny, a: a + Math.PI / 2 }; },
-      bind(cv) { const upd = e => { this.steer = ptrPos(cv, e)[0] < this.w / 2 ? -1 : 1; }; cv.addEventListener('pointerdown', e => { if (this.kick()) return; upd(e); try { cv.setPointerCapture(e.pointerId); } catch (_) {} }); cv.addEventListener('pointermove', e => { if (this.steer) upd(e); }); ['pointerup', 'pointercancel'].forEach(t => cv.addEventListener(t, () => { this.steer = 0; })); },
-      key(e) { const d = e.type === 'keydown'; if (e.code === 'ArrowLeft') { this.steer = d ? -1 : 0; return true; } if (e.code === 'ArrowRight') { this.steer = d ? 1 : 0; return true; } return false; },
-      tick(dt) {
-        this.decay(dt); if (this.state === 'dead') { this.dead += dt; return; } if (this.state !== 'run') return; this.t += dt; const me = this.cars[0];
-        me.lat = clamp(me.lat + this.steer * dt * 2.2, -1, 1); me.slow = Math.max(0, me.slow - dt); me.v += ((0.14 - me.slow * 0.09) - me.v) * Math.min(1, dt * 2); me.p += me.v * dt * 0.5;
-        this.cars.forEach((c, i) => { if (i === 0) return; c.t += dt; const tgt = c.sp * (this.t < 2 ? this.t / 2 : 1) * (1 + Math.sin(c.t * 0.7 + i) * 0.03); c.slow = Math.max(0, c.slow - dt); c.p += (tgt * (1 - c.slow * 0.5)) * dt * 0.5 * 1.35; c.lat = clamp(c.lat + Math.sin(c.t * 0.9 + i * 2) * dt * 0.5, -0.9, 0.9); });
-        this.cars.forEach(c => { while (c.p >= 1) { c.p -= 1; c.lap++; if (c.me) { sfx(660, 0.1, 0.06, 'triangle'); this.floats.push({ t: c.lap < LAPS ? 'Lap ' + (c.lap + 1) : 'Finish!', x: this.cx, y: this.cy, age: 0, c: 'good' }); } } if (c.p < 0 && c.lap > 0) { /* ignore */ } });
-        this.cars.forEach((c, i) => { this.oil.forEach(o => { const dp = Math.abs(((c.p - o.p + 1.5) % 1) - 0.5); if (dp < 0.012 && Math.abs(c.lat - o.lat) < 0.28 && c.slow <= 0.05) { c.slow = 1.2; if (c.me) { this.shake = 0.3; this.flash = 0.15; sfx(130, 0.3, 0.05, 'sawtooth'); buzz(20); } } }); });
-        this.cars.forEach((a, i) => { for (let j = i + 1; j < NC; j++) { const b = this.cars[j]; const dp = ((a.p + a.lap) - (b.p + b.lap)); if (Math.abs(dp) < 0.014 && Math.abs(a.lat - b.lat) < 0.3) { const x = dp > 0 ? b : a; x.slow = Math.max(x.slow, 0.5); if (x.me) { this.shake = 0.2; buzz(15); } } } });
-        const order = this.cars.slice().sort((a, b) => (b.lap + b.p) - (a.lap + a.p)); this.place = order.indexOf(me) + 1;
-        if (me.lap >= LAPS) { const pts = [0, 300, 180, 100, 40][this.place]; this.score = pts + Math.max(0, Math.round(120 - this.t)); this.best = Math.max(this.best, this.score); this.msg = 'Finished ' + ['', '1st', '2nd', '3rd', '4th'][this.place]; this.state = 'dead'; this.dead = 0; JING(this.place <= 2 ? 'win' : 'over'); }
-        else this.score = Math.round((me.lap + me.p) * 50);
-      },
-      draw() {
-        const c = this.ctx, w = this.w, h = this.h, sk = SK; drawBg(c, w, h);
-        c.lineWidth = this.tw * 2 + 6; c.strokeStyle = sk.line; c.beginPath(); c.ellipse(this.cx, this.cy, this.rx, this.ry, 0, 0, TAU); c.stroke();
-        c.lineWidth = this.tw * 2; c.strokeStyle = sk.pal[3]; c.beginPath(); c.ellipse(this.cx, this.cy, this.rx, this.ry, 0, 0, TAU); c.stroke();
-        c.lineWidth = 2; c.setLineDash([10, 14]); c.strokeStyle = 'rgba(255,255,255,.6)'; c.beginPath(); c.ellipse(this.cx, this.cy, this.rx, this.ry, 0, 0, TAU); c.stroke(); c.setLineDash([]);
-        const sl = this.pos(0, 0); c.fillStyle = '#fff'; for (let k = -4; k < 4; k++) { c.fillStyle = (k & 1) ? '#111' : '#fff'; c.fillRect(sl.x - this.tw + (k + 4) * this.tw / 4, sl.y - 3, this.tw / 4, 6); }
-        this.oil.forEach(o => { const q = this.pos(o.p, o.lat); c.fillStyle = 'rgba(20,10,30,.8)'; c.beginPath(); c.ellipse(q.x, q.y, 11, 7, q.a, 0, TAU); c.fill(); });
-        this.cars.slice().sort((a, b) => a.p - b.p).forEach(cr => { const q = this.pos(cr.p, cr.lat); c.save(); c.translate(q.x, q.y); c.rotate(q.a + Math.PI / 2 - Math.PI / 2); c.fillStyle = cr.me ? sk.pal[0] : [sk.pal[1], sk.pal[2], '#8a5cf6', '#eee'][cr.hue % 4]; c.strokeStyle = sk.fg; c.lineWidth = cr.me ? 2.5 : 1.5; c.beginPath(); c.roundRect(-6, -11, 12, 22, 4); c.fill(); c.stroke(); c.fillStyle = 'rgba(255,255,255,.6)'; c.fillRect(-4, -5, 8, 5); c.restore(); if (cr.slow > 0.05) txt(c, '~', q.x, q.y - 14, 14, sk.dim, 'center'); });
-        const me = this.cars[0]; txt(c, 'LAP ' + Math.min(LAPS, me.lap + 1) + '/' + LAPS, 16, 26, 14, sk.fg, 'left', MONO); txt(c, ['', '1st', '2nd', '3rd', '4th'][this.place || 4], w - 14, 30, 28, sk.fg, 'right'); txt(c, this.t.toFixed(1) + 's', w / 2, this.cy, 22, sk.fg, 'center', MONO); txt(c, 'hold left / right', w / 2, h - 18, 11, sk.dim, 'center', MONO);
-        drawFloats(c, this); flashFx(c, this); endVeil(this);
-      }
-    }, MIX);
-  }
 
   function makeSudoku(sk) {
     const solve = (g, cnt, lim) => { let i = g.indexOf(0); if (i < 0) return cnt + 1; const r = Math.floor(i / 9), c = i % 9, used = new Set(); for (let k = 0; k < 9; k++) { used.add(g[r * 9 + k]); used.add(g[k * 9 + c]); } const br = r - r % 3, bc = c - c % 3; for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) used.add(g[(br + a) * 9 + bc + b]); for (const v of shuf([1, 2, 3, 4, 5, 6, 7, 8, 9])) { if (used.has(v)) continue; g[i] = v; cnt = solve(g, cnt, lim); if (cnt >= lim) { g[i] = 0; return cnt; } } g[i] = 0; return cnt; };
@@ -210,7 +174,7 @@
 
   NEW_SLIDES.push(
     mk(makeWobble(SKINS.dusk), 'Tower Wobble', SKINS.dusk, 'Stack the blocks as high as you can. Miss the edge and the overhang falls off.', '#stacker #tower #satisfying', 7.8e9, 2.2e9, 640e6, 'wobble'),
-    mk(makeGP(SKINS.track), 'Grand Prix', SKINS.track, 'Three laps against three rivals. Dodge the oil and find your lane.', '#racing #grandprix #laps', 6.6e9, 1.7e9, 480e6, 'race'),
+    mk(makeGP(SKINS.gpx), 'Grand Prix', SKINS.gpx, 'Five circuits, seven rivals, one championship. Hold to turn, hold longer to drift, let go for a boost.', '#racing #grandprix #laps', 6.6e9, 1.7e9, 480e6, 'race'),
     mk(makeSudoku(SKINS.newsprint), 'Sudoku', SKINS.newsprint, 'A fresh puzzle every time, with exactly one solution. Three mistakes allowed.', '#sudoku #brain #puzzle', 2.9e9, 610e6, 120e6, 'sudoku'),
     mk(makeWordSearch(SKINS.highlighter), 'Word Search', SKINS.highlighter, 'Six hidden words, ninety seconds. Drag across the letters to circle them.', '#wordsearch #words #chill', 3.2e9, 720e6, 140e6, 'wordsearch'),
     mk(makeInc(SKINS.bank), 'Greg Inc.', SKINS.bank, 'Tap, invest, expand. Turn a lemonade stand into a moon base in 60 seconds.', '#tycoon #idle #money', 5.7e9, 1.3e9, 330e6, 'tycoon'),

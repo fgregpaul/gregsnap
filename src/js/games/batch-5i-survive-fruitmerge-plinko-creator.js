@@ -1,69 +1,5 @@
   /* ===== stage 5i: survive the night, fruit merge, slice, content creator ===== */
 
-  function makeSurvive(sk) {
-    const UPG = [
-      { n: 'Faster fire', d: 'Shoot 25% faster', f: g => { g.rate *= 0.78; } },
-      { n: 'More damage', d: '+1 damage per hit', f: g => { g.dmg += 1; } },
-      { n: 'Extra shot', d: '+1 projectile per volley', f: g => { g.multi++; } },
-      { n: 'Boots', d: 'Move 15% faster', f: g => { g.spd *= 1.15; } },
-      { n: 'Orbiting orb', d: 'An orb circles you and hurts anything it touches', f: g => { g.orbs++; } },
-      { n: 'Magnet', d: 'Pull gems in from farther away', f: g => { g.mag += 45; } },
-      { n: 'Bandage', d: 'Restore 2 hearts', f: g => { g.hp = Math.min(g.maxhp, g.hp + 2); } },
-      { n: 'Tough skin', d: '+1 max heart and heal 1', f: g => { g.maxhp++; g.hp = Math.min(g.maxhp, g.hp + 1); } }
-    ];
-    const DUR = 120;
-    return Object.assign({
-      sk, hold: true, title: 'Survive the Night', how: 'Drag to move. You shoot on your own. Collect glowing gems, pick an upgrade each level, and last until dawn.',
-      state: 'ready', score: 0, best: 0, dead: 0, shake: 0, flash: 0, floats: [], js: null,
-      layout() {},
-      reset() { this.p = { x: 0, y: 0 }; this.hp = 5; this.maxhp = 5; this.xp = 0; this.need = 4; this.lvl = 1; this.en = []; this.shots = []; this.gems = []; this.t = 0; this.sp = 0; this.fire = 0; this.ang = 0; this.inv = 0; this.menu = null; this.kills = 0; this.rate = 0.7; this.dmg = 1; this.multi = 1; this.spd = 105; this.orbs = 0; this.mag = 55; this.score = 0; this.floats = []; this.state = 'ready'; this.face = 1; },
-      enter() { this.reset(); },
-      bind(cv) {
-        cv.addEventListener('pointerdown', e => { if (this.kick()) return; const p = ptrPos(cv, e);
-          if (this.menu) { this.menu.forEach((u, i) => { const y = 130 + i * 96; if (p[0] > 18 && p[0] < this.w - 18 && p[1] > y && p[1] < y + 86) { u.f(this); this.menu = null; sfx(660, 0.12, 0.04, 'sine'); } }); return; }
-          this.js = { ox: p[0], oy: p[1], x: p[0], y: p[1], id: e.pointerId }; try { cv.setPointerCapture(e.pointerId); } catch (_) {} });
-        cv.addEventListener('pointermove', e => { if (this.js && this.js.id === e.pointerId) { const p = ptrPos(cv, e); this.js.x = p[0]; this.js.y = p[1]; } });
-        ['pointerup', 'pointercancel'].forEach(t => cv.addEventListener(t, e => { if (this.js && this.js.id === e.pointerId) this.js = null; })); },
-      key(e) { return false; },
-      spawn() { const t = this.t, a = rand(0, TAU), d = Math.max(this.w, this.h) * 0.62; let k = 0; const r = Math.random(); if (t > 60 && r < 0.18) k = 2; else if (t > 25 && r < 0.4) k = 1;
-        const T = [{ hp: 2, sp: 55, r: 9, c: sk.pal[0] }, { hp: 5, sp: 38, r: 12, c: sk.pal[2] }, { hp: 14, sp: 30, r: 19, c: sk.pal[1] }][k]; this.en.push({ x: this.p.x + Math.cos(a) * d, y: this.p.y + Math.sin(a) * d, hp: T.hp, sp: T.sp * (1 + t / 300), r: T.r, c: T.c, k, ocd: 0 }); },
-      kill(e) { this.kills++; this.score += 2 + e.k * 3; this.gems.push({ x: e.x, y: e.y, v: e.k + 1 }); if (Math.random() < 0.3 && e.k) this.gems.push({ x: e.x + 6, y: e.y + 6, v: 1 }); sfx(520 + rand(0, 120), 0.05, 0.02, 'sine'); },
-      tick(dt) {
-        this.decay(dt); if (this.state === 'dead') { this.dead += dt; return; } if (this.state !== 'run' || this.menu) return;
-        const P = this.p; this.t += dt; this.inv -= dt;
-        if (this.t >= DUR) { this.score += 500 + this.hp * 50; this.best = Math.max(this.best, this.score); this.msg = 'You made it to dawn!'; this.state = 'dead'; this.dead = 0; JING('win'); return; }
-        if (this.js) { const dx = this.js.x - this.js.ox, dy = this.js.y - this.js.oy, d = Math.hypot(dx, dy); if (d > 6) { const k = Math.min(1, d / 40); P.x += dx / d * k * this.spd * dt; P.y += dy / d * k * this.spd * dt; if (Math.abs(dx) > 4) this.face = dx > 0 ? 1 : -1; } }
-        this.sp -= dt; if (this.sp <= 0) { this.spawn(); this.sp = Math.max(0.1, 0.75 - this.t / 190) * rand(0.7, 1.2); }
-        this.fire -= dt; if (this.fire <= 0) { let n = null, nd = 280; this.en.forEach(e => { const d = Math.hypot(e.x - P.x, e.y - P.y); if (d < nd) { nd = d; n = e; } }); if (n) { const a0 = Math.atan2(n.y - P.y, n.x - P.x); for (let i = 0; i < this.multi; i++) { const a = a0 + (i - (this.multi - 1) / 2) * 0.16; this.shots.push({ x: P.x, y: P.y, vx: Math.cos(a) * 360, vy: Math.sin(a) * 360, life: 1 }); } this.fire = this.rate; sfx(780, 0.03, 0.015, 'sine'); } }
-        this.ang += dt * 3;
-        this.shots.forEach(s => { s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt; });
-        this.en.forEach(e => { const dx = P.x - e.x, dy = P.y - e.y, d = Math.hypot(dx, dy) || 1; e.x += dx / d * e.sp * dt; e.y += dy / d * e.sp * dt; e.ocd -= dt;
-          this.shots.forEach(s => { if (s.life > 0 && e.hp > 0 && Math.hypot(s.x - e.x, s.y - e.y) < e.r + 4) { e.hp -= this.dmg; s.life = 0; e.x -= dx / d * 5; e.y -= dy / d * 5; } });
-          for (let i = 0; i < this.orbs; i++) { const a = this.ang + i * TAU / this.orbs, ox = P.x + Math.cos(a) * 50, oy = P.y + Math.sin(a) * 50; if (e.hp > 0 && e.ocd <= 0 && Math.hypot(ox - e.x, oy - e.y) < e.r + 9) { e.hp -= 1 + (this.dmg > 2 ? 1 : 0); e.ocd = 0.35; } }
-          if (e.hp > 0 && d < e.r + 9 && this.inv <= 0) { this.hp--; this.inv = 1.1; this.shake = 0.3; this.flash = 0.2; sfx(160, 0.2, 0.05, 'sine'); if (this.hp <= 0) { this.score += Math.floor(this.t) * 3; this.best = Math.max(this.best, this.score); this.msg = 'Dawn was ' + Math.ceil(DUR - this.t) + 's away'; this.state = 'dead'; this.dead = 0; JING('over'); } } });
-        this.en.forEach(e => { if (e.hp <= 0) this.kill(e); }); this.en = this.en.filter(e => e.hp > 0); this.shots = this.shots.filter(s => s.life > 0);
-        this.gems.forEach(g => { const d = Math.hypot(P.x - g.x, P.y - g.y); if (d < this.mag) { g.x += (P.x - g.x) / d * 220 * dt; g.y += (P.y - g.y) / d * 220 * dt; } if (d < 12) { g.got = 1; this.xp += g.v; } });
-        this.gems = this.gems.filter(g => !g.got);
-        if (this.xp >= this.need) { this.xp -= this.need; this.lvl++; this.need = Math.ceil(this.need * 1.3) + 1; this.menu = shuf(UPG).slice(0, 3); this.js = null; JING('coin'); }
-      },
-      draw() {
-        const c = this.ctx, w = this.w, h = this.h, sk = SK, P = this.p, cx = w / 2, cy = h / 2 + 10; drawBg(c, w, h);
-        c.fillStyle = 'rgba(255,255,255,.07)'; const gx = -((P.x % 60) + 60) % 60, gy = -((P.y % 60) + 60) % 60; for (let x = gx; x < w + 60; x += 60) for (let y = gy; y < h + 60; y += 60) c.fillRect(x, y, 3, 3);
-        const sx = x => cx + x - P.x, sy = y => cy + y - P.y;
-        this.gems.forEach(g => { dot(c, sx(g.x), sy(g.y), 4 + g.v, sk.pal[3], { lw: 0 }); });
-        this.en.forEach(e => { c.fillStyle = e.c; c.strokeStyle = sk.line; c.lineWidth = 2; c.beginPath(); c.arc(sx(e.x), sy(e.y), e.r, 0, TAU); c.fill(); c.stroke(); c.fillStyle = '#fff'; c.beginPath(); c.arc(sx(e.x) - e.r * 0.35, sy(e.y) - e.r * 0.2, e.r * 0.2, 0, TAU); c.arc(sx(e.x) + e.r * 0.35, sy(e.y) - e.r * 0.2, e.r * 0.2, 0, TAU); c.fill(); if (e.k === 0) { c.strokeStyle = e.c; c.lineWidth = 3; c.beginPath(); c.moveTo(sx(e.x) - e.r, sy(e.y)); c.lineTo(sx(e.x) - e.r * 1.7, sy(e.y) - e.r * 0.8); c.moveTo(sx(e.x) + e.r, sy(e.y)); c.lineTo(sx(e.x) + e.r * 1.7, sy(e.y) - e.r * 0.8); c.stroke(); } });
-        this.shots.forEach(s => dot(c, sx(s.x), sy(s.y), 3.5, sk.pal[3], { lw: 0 }));
-        for (let i = 0; i < this.orbs; i++) { const a = this.ang + i * TAU / this.orbs; dot(c, cx + Math.cos(a) * 50, cy + Math.sin(a) * 50, 8, sk.pal[1], { lw: 2 }); }
-        if (this.inv <= 0 || Math.floor(this.inv * 14) % 2) { c.fillStyle = sk.fg; c.strokeStyle = sk.line; c.lineWidth = 2; c.beginPath(); c.arc(cx, cy, 10, 0, TAU); c.fill(); c.stroke(); c.fillStyle = sk.pal[0]; c.beginPath(); c.moveTo(cx - 10 * this.face, cy - 4); c.lineTo(cx - 20 * this.face, cy + 12); c.lineTo(cx - 6 * this.face, cy + 10); c.fill(); c.fillStyle = '#000'; c.beginPath(); c.arc(cx + 3 * this.face, cy - 2, 1.8, 0, TAU); c.fill(); }
-        c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(0, 56, w, 8); c.fillStyle = sk.pal[2]; c.fillRect(0, 56, w * (this.xp / this.need), 8);
-        for (let i = 0; i < this.maxhp; i++) dot(c, 18 + i * 20, 82, 7, i < this.hp ? sk.pal[0] : 'rgba(255,255,255,.18)', { lw: 1.5 });
-        txt(c, 'LV ' + this.lvl, w - 14, 86, 13, sk.fg, 'right', MONO); const left = Math.max(0, DUR - this.t); txt(c, Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0') + ' to dawn', w / 2, 100, 12, sk.dim, 'center', MONO);
-        if (this.js) { c.strokeStyle = 'rgba(255,255,255,.4)'; c.lineWidth = 3; c.beginPath(); c.arc(this.js.ox, this.js.oy, 36, 0, TAU); c.stroke(); dot(c, this.js.x, this.js.y, 13, 'rgba(255,255,255,.4)', { lw: 0 }); }
-        if (this.menu) { c.fillStyle = 'rgba(8,6,20,.88)'; c.fillRect(0, 56, w, h); txt(c, 'LEVEL ' + this.lvl, w / 2, 96, 22, sk.pal[3], 'center'); txt(c, 'Pick one', w / 2, 116, 11, sk.dim, 'center', MONO); this.menu.forEach((u, i) => { const y = 130 + i * 96; box(c, 18, y, w - 36, 86, { fill: sk.panel, r: sk.r + 4, hard: 0, soft: 0, lw: sk.lw, line: sk.line }); txt(c, u.n, 34, y + 32, 17, sk.pfg, 'left'); const ws = u.d.split(' '); let L = ['']; ws.forEach(q => { if ((L[L.length - 1] + ' ' + q).length > 34) L.push(q); else L[L.length - 1] += (L[L.length - 1] ? ' ' : '') + q; }); L.slice(0, 2).forEach((s, k) => txt(c, s, 34, y + 52 + k * 15, 11, sk.dim, 'left', MONO)); }); }
-        drawFloats(c, this); flashFx(c, this); endVeil(this);
-      }
-    }, MIX);
-  }
 
   function makeFruitMerge(sk) {
     const N = 10, RAD = l => 12 + l * 5.2, NM = ['Seed', 'Cherry', 'Plum', 'Lime', 'Orange', 'Apple', 'Pear', 'Peach', 'Melon', 'Giant'];
@@ -192,7 +128,7 @@
   skin('ringlight', { bg: ['#ffe1ee', '#ffc9de'], pat: 'dots', patc: 'rgba(255,255,255,.7)', fg: '#4a1030', dim: '#a8527e', panel: '#ffffff', pfg: '#4a1030', line: '#4a1030', lw: 2, hard: 4, sh: '#4a1030', r: 14, pal: ['#ff3d8b', '#7c4dff', '#ff9f1c', '#18b6a4'], good: '#18b6a4', bad: '#ff3d3d', font: '"Poppins","Arial",sans-serif', fw: 800, fs: 1, mono: '"Poppins","Arial",sans-serif', mw: 600, ms: 0.85, veil: 'rgba(255,225,238,.86)', vfg: '#4a1030', slide: '#ffc9de', sbgc: '#ffc9de', sfg: '#4a1030', sdim: '#a8527e', stag: '#d6197f', tsize: 25, tfw: 800, tls: '-.01em', frame: 'border-radius:30px;box-shadow:0 0 0 6px #fff,0 0 0 9px #ff3d8b,0 14px 30px rgba(255,61,139,.35)' });
 
   NEW_SLIDES.push(
-    mk(makeSurvive(SKINS.gloam), 'Survive the Night', SKINS.gloam, 'Two minutes until dawn. You shoot automatically, you steer. Collect gems and pick an upgrade each level.', '#survivors #roguelite #night', 9.4e9, 3.2e9, 1.1e9, 'survive'),
+    mk(makeSurvive(SKINS.gloam), 'Survive the Night', SKINS.gloam, 'Five minutes until dawn. You steer, your weapons fire themselves. Eight weapons, six charms, three bosses and hundreds of things that want you gone.', '#survivors #roguelite #night', 9.4e9, 3.2e9, 1.1e9, 'survive'),
     mk(makeFruitMerge(SKINS.orchard), 'Fruit Merge', SKINS.orchard, 'Drop fruit in the bin. Matching fruit merge into bigger ones. Keep the pile under the line.', '#merge #fruit #satisfying', 12.8e9, 2.4e9, 2.1e9, 'merge'),
     mk(makePlinko(SKINS.dojo), 'Plinko', SKINS.dojo, 'Drop balls down the pegs. Edge slots pay x6, the middle pays x0.2. Reach 500 chips.', '#plinko #luck #drop', 8.8e9, 1.9e9, 0.9e9, 'plinko'),
     mk(makeCreator(SKINS.ringlight), 'Content Creator', SKINS.ringlight, 'Film clips, hit the trend, grow your followers before time runs out.', '#creator #trending #followers', 14.2e9, 5.5e9, 3.8e9, 'creator')

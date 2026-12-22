@@ -1,85 +1,76 @@
-  /* ===== stage 2: six new game types, each shipped in its own skin ===== */
+  /* ===== stage 2 helpers used by many games ===== */
   const sfx = (f, d, v, t) => { try { SFX(f, d, v, t); } catch (_) {} };
   const buzz = ms => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (_) {} };
 
-  /* --- snake: Burn Rate --- */
+  /* ===== Snack Attack: snake on a picnic blanket. Grid rules, smooth body. Fruit in a row builds a combo, golden snacks run away
+     on a timer, power-ups (SLOW, GHOST, MAGNET, SNIP), and from course 2 on baskets and ants get in the way.
+     Swipe or drag to steer, two turns are remembered. Re-skinned copies eat their own snacks on their own colours. ===== */
   function makeSnake(sk, goods) {
-    const CELL = 22;
+    const hand = sk.name === 'picnic', KEY = 'snack' + (hand ? '' : sk.name), KS = hand ? ['apple', 'orange', 'berry', 'lemon', 'plum', 'peach', 'melon', 'kiwi', 'lime'] : (goods || ['APPLE']);
+    const F = s => '700 ' + Math.max(7, s).toFixed(1) + 'px ' + (hand ? '"Fredoka","Arial Rounded MT Bold",sans-serif' : sk.font), A = hand ? '#fbf6ea' : AX.lt(AX.solid(sk.bg[0], '#fbf6ea'), sk.dark ? 0.06 : 0.35), B = hand ? '#ee6a62' : AX.mix(AX.solid(sk.bg[1], '#ee6a62'), AX.solid(sk.pal[0], '#ee6a62'), 0.35);
+    const BODY = hand ? ['#69cf4f', '#3f9e35'] : (() => { const q = AX.solid(sk.pal[1], '#69cf4f'); return [q, AX.dk(q, 0.3)]; })(), PW = { slow: ['#6fd3ff', 'SLOW'], ghost: ['#c9a6ff', 'GHOST'], mag: ['#ff7aa8', 'MAGNET'], snip: ['#8df0a0', 'SNIP'] };
+    let bg = null;
     return Object.assign({
-      sk, hold: true, title: 'Snake', how: 'Swipe to steer.',
-      state: 'ready', score: 0, best: 0, dead: 0, shake: 0, flash: 0, floats: [], body: [], q: [], dir: { x: 1, y: 0 }, step: 0, food: { x: 0, y: 0 }, label: '$', down: false,
-      geom() {
-        this.cols = Math.max(8, Math.floor((this.w - 16) / CELL)); this.rows = Math.max(8, Math.floor((this.h - 60) / CELL));
-        this.ox = Math.floor((this.w - this.cols * CELL) / 2); this.oy = 44 + Math.floor((this.h - 52 - this.rows * CELL) / 2);
-      },
-      layout() { this.geom(); },
-      reset() {
-        this.geom(); const cx = Math.floor(this.cols / 2), cy = Math.floor(this.rows / 2);
-        this.body = [{ x: cx, y: cy }, { x: cx - 1, y: cy }, { x: cx - 2, y: cy }]; this.dir = { x: 1, y: 0 }; this.q = []; this.step = 0.3;
-        this.score = 0; this.floats = []; this.state = 'ready'; this.place();
-      },
+      sk, hold: true, noVeil: true, title: 'Snack Attack', how: 'Swipe to steer. Eat everything.', state: 'ready', score: 0, best: 0, dead: 0, shake: 0, flash: 0, floats: [], body: [], q: [], t: 0, parts: [], wall: [], ants: [],
+      layout() { const c0 = this.cols; this.cols = clamp(Math.round(this.w / 25), 12, 26); this.C = Math.min((this.w - 14) / this.cols, 46); this.rows = Math.max(10, Math.floor((this.h - 74) / this.C)); this.bx = (this.w - this.cols * this.C) / 2; this.by = 58 + (this.h - 66 - this.rows * this.C) / 2; bg = null; if (this.inited && c0 && (c0 !== this.cols || this.body.some(b => b[1] >= this.rows))) this.reset(); },
+      reset() { this.best = QG.load(KEY, 0); const x = Math.floor(this.cols / 2), y = Math.floor(this.rows * 0.62); this.body = [[x, y], [x, y + 1], [x, y + 2], [x, y + 3]]; this.dir = [0, -1]; this.q = []; this.grow = 0; this.step = 0; this.score = 0; this.ate = 0; this.course = 1; this.combo = 0; this.comT = 0; this.food = []; this.gold = null; this.pow = null; this.fx = {}; this.wall = []; this.ants = []; this.parts = []; this.floats = []; this.gulps = []; this.state = 'ready'; this.mouth = 0; this.powIn = 9; this.goldIn = 7; this.seg = null; for (let i = 0; i < 2; i++) this.drop(); },
       enter() { this.reset(); },
-      place() {
-        let p; do { p = { x: Math.floor(rand(0, this.cols)), y: Math.floor(rand(0, this.rows)) }; } while (this.body.some(b => b.x === p.x && b.y === p.y));
-        this.food = p; this.label = pick(goods);
-      },
-      turn(dx, dy) {
-        const last = this.q.length ? this.q[this.q.length - 1] : this.dir;
-        if ((dx === -last.x && dy === -last.y) || (dx === last.x && dy === last.y)) return;
-        if (this.q.length < 2) this.q.push({ x: dx, y: dy });
-      },
-      swipe() { this.kick(); },
-      key(e) {
-        const m = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], KeyA: [-1, 0], KeyD: [1, 0], KeyW: [0, -1], KeyS: [0, 1] }[e.code];
-        if (!m || this.state !== 'run') return false;
-        this.turn(m[0], m[1]); return true;
-      },
+      free(x, y) { return x >= 0 && y >= 0 && x < this.cols && y < this.rows && !this.body.some(b => b[0] === x && b[1] === y) && !this.wall.some(b => b[0] === x && b[1] === y) && !this.food.some(b => b.x === x && b.y === y) && !(this.gold && this.gold.x === x && this.gold.y === y) && !(this.pow && this.pow.x === x && this.pow.y === y); },
+      spot(m) { for (let i = 0; i < 300; i++) { const x = Math.floor(rand(m, this.cols - m)), y = Math.floor(rand(m, this.rows - m)), h = this.body[0]; if (this.free(x, y) && Math.abs(x - h[0]) + Math.abs(y - h[1]) > 3) return [x, y]; } return null; },
+      drop() { const s = this.spot(this.course > 1 ? 1 : 0); if (s) this.food.push({ x: s[0], y: s[1], k: pick(KS), a: 0 }); },
+      steer(d) { if (this.state !== 'run') return; const l = this.q.length ? this.q[this.q.length - 1] : this.dir; if (d[0] === -l[0] && d[1] === -l[1] || d[0] === l[0] && d[1] === l[1]) return; if (this.q.length < 2) { this.q.push(d); sfx(300, 0.025, 0.025, 'triangle'); } },
+      go(d) { if (this.state === 'dead') { if (this.dead < 0.6) return; this.reset(); } if (this.state === 'ready') { this.kick(); if (d && !(d[1] === 1)) this.steer(d); } },
       bind(cv) {
-        let sx = 0, sy = 0;
-        cv.addEventListener('pointerdown', e => { this.kick(); this.down = true; sx = e.clientX; sy = e.clientY; });
-        cv.addEventListener('pointermove', e => {
-          if (!this.down || this.state !== 'run') return;
-          const dx = e.clientX - sx, dy = e.clientY - sy;
-          if (Math.hypot(dx, dy) > 20) { if (Math.abs(dx) > Math.abs(dy)) this.turn(Math.sign(dx), 0); else this.turn(0, Math.sign(dy)); sx = e.clientX; sy = e.clientY; }
-        });
-        ['pointerup', 'pointercancel'].forEach(t => cv.addEventListener(t, () => { this.down = false; }));
+        let p0 = null; cv.addEventListener('pointerdown', e => { p0 = ptrPos(cv, e); p0.m = 0; });
+        cv.addEventListener('pointermove', e => { if (!p0) return; const p = ptrPos(cv, e), dx = p[0] - p0[0], dy = p[1] - p0[1]; if (Math.max(Math.abs(dx), Math.abs(dy)) < 17) return; const d = Math.abs(dx) > Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)]; if (this.state === 'run') this.steer(d); else this.go(d); p0 = p; p0.m = 1; });
+        cv.addEventListener('pointerup', () => { if (p0 && !p0.m) this.go(); p0 = null; }); cv.addEventListener('pointercancel', () => { p0 = null; });
+      },
+      key(e) { if (e.type !== 'keydown') return false; const d = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.code]; if (!d) return false; if (this.state === 'run') this.steer(d); else this.go(d); return true; },
+      P(x, y) { return [this.bx + (x + 0.5) * this.C, this.by + (y + 0.5) * this.C]; },
+      bits(x, y, cs, n) { const p = this.P(x, y); for (let i = 0; i < n; i++) { const a = rand(0, TAU), v = rand(40, 230); this.parts.push({ x: p[0], y: p[1], vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, c: pick(cs), r: rand(1.5, 4) }); } },
+      eat(f, pts, col) { this.combo = this.comT > 0 ? Math.min(9, this.combo + 1) : 1; this.comT = 3.2; const v = pts * this.combo; this.score += v; const p = this.P(f.x, f.y); this.floats.push({ t: '+' + v + (this.combo > 1 ? '  x' + this.combo : ''), x: clamp(p[0], 50, this.w - 50), y: p[1] - 12, age: 0, c: col }); this.gulps.push(0); this.mouth = 0.25; this.bits(f.x, f.y, [col, '#ffffff'], 10); sfx(420 + this.combo * 70, 0.07, 0.07, 'square'); setTimeout(() => sfx(640 + this.combo * 90, 0.09, 0.06, 'square'), 55); buzz(8); },
+      newCourse() { this.course++; this.wall = []; const n = Math.min(14, 2 + this.course * 2); for (let i = 0; i < n; i++) { const s = this.spot(1); if (s && Math.abs(s[0] - this.body[0][0] - this.dir[0] * 4) + Math.abs(s[1] - this.body[0][1] - this.dir[1] * 4) > 3) this.wall.push([s[0], s[1], 0]); } if (this.course >= 3) this.ants = Array.from({ length: Math.min(4, this.course - 2) }, () => { const v = Math.random() < 0.5; return { v, l: Math.floor(rand(1, (v ? this.cols : this.rows) - 1)), p: rand(0, 8), s: rand(1.6, 2.6) * (Math.random() < 0.5 ? 1 : -1) }; }); this.floats.push({ t: 'COURSE ' + this.course, x: this.w / 2, y: this.h * 0.4, age: -0.8, c: '#ffd23f', s: 2 }); try { JING('win', this); } catch (_) {} },
+      crash() { this.shake = 1; for (const b of this.body.slice(0, 40)) this.bits(b[0], b[1], [BODY[0], BODY[1], '#fff'], 3); const nb = this.score > this.best; this.rec = nb; this.finish(); if (nb) QG.save(KEY, this.score); sfx(110, 0.3, 0.1, 'sawtooth'); buzz(60); },
+      move() {
+        if (this.q.length) this.dir = this.q.shift(); const h = this.body[0]; let x = h[0] + this.dir[0], y = h[1] + this.dir[1]; const gh = this.fx.ghost > 0;
+        if (gh) { x = (x + this.cols) % this.cols; y = (y + this.rows) % this.rows; } const tail = this.body[this.body.length - 1], hitS = this.body.some((b, i) => i && b[0] === x && b[1] === y && !(b === tail && !this.grow)), hitW = x < 0 || y < 0 || x >= this.cols || y >= this.rows || this.wall.some(b => b[0] === x && b[1] === y);
+        if ((hitS || hitW) && !gh) { this.crash(); return; }
+        this.body.unshift([x, y]); if (this.grow > 0) this.grow--; else this.body.pop(); this.gulps = this.gulps.map(g => g + 1).filter(g => g < this.body.length);
+        const reach = this.fx.mag > 0 ? 2 : 0; for (let i = this.food.length - 1; i >= 0; i--) { const f = this.food[i]; if (Math.abs(f.x - x) <= reach && Math.abs(f.y - y) <= reach) { this.food.splice(i, 1); this.grow += 2; this.ate++; this.eat(f, 10, hand ? AX.FRUIT[f.k].juice : '#ffd23f'); this.drop(); if (this.ate % 10 === 0) this.newCourse(); } }
+        if (this.gold && Math.abs(this.gold.x - x) <= reach && Math.abs(this.gold.y - y) <= reach) { const g = this.gold; this.gold = null; this.grow += 1; this.eat(g, 50, '#ffd23f'); this.shake = 0.3; try { JING('coin', this); } catch (_) {} }
+        if (this.pow && Math.abs(this.pow.x - x) <= reach && Math.abs(this.pow.y - y) <= reach) { const p = this.pow, k = p.k; this.pow = null; if (k === 'snip') { const n = Math.floor(this.body.length * 0.4); this.body.splice(Math.max(4, this.body.length - n)).forEach(b => this.bits(b[0], b[1], [BODY[0], '#fff'], 3)); this.grow = 0; } else this.fx[k] = k === 'ghost' ? 6 : 8; const q = this.P(p.x, p.y); this.floats.push({ t: PW[k][1] + '!', x: clamp(q[0], 60, this.w - 60), y: q[1] - 14, age: -0.3, c: PW[k][0], s: 1.3 }); try { JING('start', this); } catch (_) {} }
       },
       tick(dt) {
-        this.decay(dt);
-        if (this.state === 'dead') { this.dead += dt; return; }
-        if (this.state !== 'run') return;
-        this.step -= dt; if (this.step > 0) return;
-        this.step = Math.max(0.062, 0.15 - this.score * 0.0035);
-        if (this.q.length) this.dir = this.q.shift();
-        const h = this.body[0], n = { x: h.x + this.dir.x, y: h.y + this.dir.y };
-        const eat = n.x === this.food.x && n.y === this.food.y;
-        const hit = n.x < 0 || n.y < 0 || n.x >= this.cols || n.y >= this.rows || this.body.some((b, i) => b.x === n.x && b.y === n.y && (eat || i < this.body.length - 1));
-        if (hit) { this.shake = 0.8; this.flash = 0.5; sfx(140, 0.35, 0.07, 'sawtooth'); buzz(70); this.finish(); return; }
-        this.body.unshift(n);
-        if (eat) { this.score++; this.floats.push({ t: '+1', x: this.ox + n.x * CELL + CELL / 2, y: this.oy + n.y * CELL, age: 0, c: 'good' }); sfx(520 + Math.min(this.score, 14) * 28, 0.09); this.place(); }
-        else this.body.pop();
+        this.t += dt; this.decay(dt); this.mouth = Math.max(0, this.mouth - dt); for (const p of this.parts) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94; p.vy *= 0.94; } this.parts = this.parts.filter(p => p.t < 0.6); for (const f of this.food) f.a = Math.min(1, f.a + dt * 5); for (const b of this.wall) b[2] = Math.min(1, b[2] + dt * 3);
+        if (this.state === 'dead') { this.dead += dt; return; } if (this.state !== 'run') { this.step = 0; return; } if (this.comT > 0) this.comT -= dt; for (const k in this.fx) this.fx[k] = Math.max(0, this.fx[k] - dt);
+        if (this.gold) { this.gold.l -= dt; if (this.gold.l <= 0) { this.gold = null; this.goldIn = rand(8, 14); } } else if ((this.goldIn -= dt) <= 0) { const s = this.spot(1); if (s) { this.gold = { x: s[0], y: s[1], l: 6 }; this.goldIn = rand(9, 15); sfx(1200, 0.1, 0.04, 'triangle'); } }
+        if (!this.pow && (this.powIn -= dt) <= 0) { const s = this.spot(1); if (s) this.pow = { x: s[0], y: s[1], l: 9, k: pick(this.body.length > 14 ? ['slow', 'ghost', 'mag', 'snip', 'snip'] : ['slow', 'ghost', 'mag']) }; this.powIn = rand(12, 18); } if (this.pow && (this.pow.l -= dt) <= 0) this.pow = null;
+        for (const a of this.ants) { const L = a.v ? this.rows : this.cols; a.p = ((a.p + a.s * dt) % (L + 2) + L + 2) % (L + 2); const x = a.v ? a.l : a.p - 1, y = a.v ? a.p - 1 : a.l, h = this.body[0]; if (!(this.fx.ghost > 0) && Math.abs(x - h[0]) < 0.6 && Math.abs(y - h[1]) < 0.6) { this.crash(); return; } }
+        const T = Math.max(0.082, 0.165 - this.ate * 0.0016) * (this.fx.slow > 0 ? 1.7 : 1); this.step += dt / T; while (this.step >= 1 && this.state === 'run') { this.step -= 1; this.last = this.body[this.body.length - 1]; this.move(); }
       },
+      paintBg() {
+        const W = this.W, H = this.H, C = this.C, o = bg = document.createElement('canvas'); o.width = W; o.height = H; const x = o.getContext('2d'); const gr = hand ? '#7fbf4d' : AX.dk(AX.solid(sk.bg[1], '#7fbf4d'), 0.12); x.fillStyle = gr; x.fillRect(0, 0, W, H); const r = mulberry(3); for (let i = 0; i < W * H / 260; i++) { x.fillStyle = r() < 0.5 ? AX.dk(gr, 0.08) : AX.lt(gr, 0.1); const a = r() * W, b = r() * H; x.fillRect(a, b, 1.5, 4 + r() * 4); }
+        x.translate(this.ox + this.bx, this.oy + this.by); const w = this.cols * C, h = this.rows * C; x.fillStyle = 'rgba(0,0,0,.22)'; x.fillRect(-4, 0, w + 14, h + 12); x.fillStyle = '#fff'; x.fillRect(-7, -7, w + 14, h + 14); x.fillStyle = B; for (let i = 0; i < (w + 14) / 6; i++) { x.fillRect(-7 + i * 6, -7, 3, 4); x.fillRect(-7 + i * 6, h + 3, 3, 4); } x.fillStyle = A; x.fillRect(0, 0, w, h); x.fillStyle = B; const g = C * 2; x.globalAlpha = hand ? 0.36 : 0.16; for (let i = 0; i < w / g; i += 2) x.fillRect(i * g, 0, Math.min(g, w - i * g), h); for (let j = 0; j < h / g; j += 2) x.fillRect(0, j * g, w, Math.min(g, h - j * g)); x.globalAlpha = 0.05; x.fillStyle = '#000'; for (let i = 0; i < w; i += 3) x.fillRect(i, 0, 1, h); for (let j = 0; j < h; j += 3) x.fillRect(0, j, w, 1); x.globalAlpha = 1;
+      },
+      out(c, s, x, y, z, col, al) { c.font = F(z); c.textAlign = al || 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = Math.max(3, z * 0.24); c.strokeStyle = hand ? '#5a2320' : '#1c1420'; c.strokeText(s, x, y); c.fillStyle = col; c.fillText(s, x, y); },
+      item(c, k, x, y, r) { c.fillStyle = 'rgba(60,20,10,.22)'; c.beginPath(); c.ellipse(x + r * 0.15, y + r * 0.75, r * 0.9, r * 0.35, 0, 0, TAU); c.fill(); if (AX.FRUIT[k]) AX.put(c, AX.fruit(k), x, y, r / 40); else { const o = AX.pic(k, 96); if (o) AX.put(c, o, x, y, r / 38); else dot(c, x, y, r, sk.pal[2]); } },
       draw() {
-        const c = this.ctx, w = this.w, h = this.h, sk = SK, ox = this.ox, oy = this.oy;
-        drawBg(c, w, h);
-        c.save(); if (this.shake > 0) c.translate(rand(-1, 1) * this.shake * 7, rand(-1, 1) * this.shake * 7);
-        c.globalAlpha = 0.16; c.fillStyle = sk.dim;
-        for (let y = 0; y < this.rows; y++) for (let x = y % 2; x < this.cols; x += 2) c.fillRect(ox + x * CELL, oy + y * CELL, CELL, CELL);
-        c.globalAlpha = 1; c.strokeStyle = sk.line === 'rgba(10,37,64,.14)' ? sk.dim : sk.line; c.lineWidth = 2; c.strokeRect(ox - 1, oy - 1, this.cols * CELL + 2, this.rows * CELL + 2);
-        const f = this.food, pulse = 1 + Math.sin(performance.now() / 150) * 0.08;
-        dot(c, ox + f.x * CELL + CELL / 2, oy + f.y * CELL + CELL / 2, CELL * 0.47 * pulse, sk.pal[1]);
-        txt(c, this.label.charAt(0), ox + f.x * CELL + CELL / 2, oy + f.y * CELL + CELL / 2, 11 / sk.ms, onC(sk.pal[1]), 'center', MONO);
-        this.body.forEach((b, i) => {
-          const x = ox + b.x * CELL, y = oy + b.y * CELL;
-          rr(c, x + 1, y + 1, CELL - 2, CELL - 2, sk.sq ? 0 : (i === 0 ? 8 : 6)); c.fillStyle = i === 0 ? sk.pal[2] : sk.pal[0]; c.fill();
-          if (sk.lw) { c.lineWidth = Math.min(sk.lw, 2); c.strokeStyle = sk.line; c.stroke(); }
-          if (i === 0) { c.fillStyle = sk.dark ? '#000' : '#fff'; const ex = this.dir.x, ey = this.dir.y; const px = x + CELL / 2 + (ey ? 4 : ex * 2), py = y + CELL / 2 + (ex ? 4 : ey * 2); c.fillRect(px - 5 + (ey ? 0 : 0), py - 5, 3, 3); c.fillRect(px + 2, py - (ex ? 5 : 5), 3, 3); }
-        });
-        drawFloats(c, this);
-        c.restore();
-        hud(c, this, 'SCORE', 0, 0); txt(c, 'BEST ' + this.best, w - 14, 24, 11, sk.dim, 'right', MONO);
-        flashFx(c, this); endVeil(this);
+        const c = this.ctx, w = this.w, h = this.h, C = this.C, t = this.t; if (!bg) this.paintBg(); c.drawImage(bg, -this.ox, -this.oy, this.W, this.H); c.save(); if (this.shake > 0) c.translate(rand(-1, 1) * this.shake * 7, rand(-1, 1) * this.shake * 7);
+        for (const [x, y, a] of this.wall) { const p = this.P(x, y), s = C * a; const o = AX.spr('basket' + (hand ? '' : sk.name), 48, 48, g => { g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(5, 9, 40, 38); const q = hand ? '#b77a42' : AX.solid(sk.pal[3], '#b77a42'); QG.rr(g, 3, 4, 41, 39, 7); g.fillStyle = q; g.fill(); g.save(); g.clip(); for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) { g.fillStyle = (i + j) % 2 ? AX.dk(q, 0.2) : AX.lt(q, 0.14); g.fillRect(3 + i * 7, 4 + j * 6.7, 6.3, 6); } g.restore(); g.lineWidth = 2.5; g.strokeStyle = AX.dk(q, 0.5); g.stroke(); }); AX.put(c, o, p[0], p[1], s / 46); }
+        for (const f of this.food) { const p = this.P(f.x, f.y); this.item(c, f.k, p[0], p[1] + Math.sin(t * 4 + f.x) * 1.5, C * 0.52 * f.a * (1 + 0.05 * Math.sin(t * 5))); }
+        if (this.gold) { const g = this.gold, p = this.P(g.x, g.y), k = g.l < 2 && Math.sin(t * 20) > 0 ? 0.4 : 1; c.save(); c.globalAlpha = k; c.translate(p[0], p[1]); c.rotate(t); c.fillStyle = 'rgba(255,214,60,.4)'; for (let i = 0; i < 8; i++) { c.rotate(TAU / 8); c.beginPath(); c.moveTo(0, 0); c.lineTo(-C * 0.2, -C * 1.05); c.lineTo(C * 0.2, -C * 1.05); c.fill(); } c.rotate(-t); c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = C * (i % 2 ? 0.27 : 0.58); c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); c.fillStyle = '#ffd23f'; c.fill(); c.lineWidth = 2; c.strokeStyle = '#a86a00'; c.stroke(); c.restore(); c.globalAlpha = 1; c.strokeStyle = '#ffd23f'; c.lineWidth = 3; c.beginPath(); c.arc(p[0], p[1], C * 0.8, -Math.PI / 2, -Math.PI / 2 + TAU * g.l / 6); c.stroke(); }
+        if (this.pow) { const p = this.P(this.pow.x, this.pow.y), q = PW[this.pow.k], b = Math.sin(t * 5) * 2; c.fillStyle = 'rgba(0,0,0,.2)'; c.beginPath(); c.ellipse(p[0], p[1] + C * 0.5, C * 0.45, C * 0.16, 0, 0, TAU); c.fill(); c.fillStyle = q[0]; c.beginPath(); c.arc(p[0], p[1] + b - 2, C * 0.56, 0, TAU); c.fill(); c.lineWidth = 2.5; c.strokeStyle = '#fff'; c.stroke(); this.out(c, q[1][0], p[0], p[1] + b - 1, C * 0.66, '#fff'); }
+        for (const a of this.ants) { const x = a.v ? a.l : a.p - 1, y = a.v ? a.p - 1 : a.l; if (x < -0.7 || y < -0.7 || x > this.cols - 0.3 || y > this.rows - 0.3) continue; const p = this.P(x, y); c.save(); c.translate(p[0], p[1]); c.rotate(a.v ? (a.s > 0 ? Math.PI / 2 : -Math.PI / 2) : a.s > 0 ? 0 : Math.PI); c.scale(C / 26, C / 26); c.strokeStyle = '#2b1512'; c.lineWidth = 1.8; for (const s of [-1, 1]) for (let i = -1; i < 2; i++) { c.beginPath(); c.moveTo(i * 3, 0); c.lineTo(i * 5 + Math.sin(t * 22 + i * 2 + s) * 2.4, s * 8.5); c.stroke(); } c.fillStyle = '#3a1a16'; for (const [q, r] of [[-7, 5.4], [0, 3.6], [6, 4.4]]) { c.beginPath(); c.ellipse(q, 0, r, r * 0.85, 0, 0, TAU); c.fill(); } c.restore(); }
+        /* the snake: a smooth tube through the cells it's leaving and entering */
+        const k = this.state === 'run' ? this.step : 1, S = this.body, pts = []; const lead = this.state === 'run' && S.length > 1; for (let i = 0; i < S.length; i++) { const a = S[i], b = S[i + 1] || this.last || a; let dx = a[0] - b[0], dy = a[1] - b[1]; if (Math.abs(dx) > 1 || Math.abs(dy) > 1) { dx = 0; dy = 0; } pts.push(lead ? this.P(b[0] + dx * k, b[1] + dy * k) : this.P(a[0], a[1])); }
+        const R = C * 0.44, gh = this.fx.ghost > 0, n = pts.length, rad = i => R * (i > n - 5 ? 0.42 + 0.58 * (n - 1 - i) / 4 : 1) * (this.gulps.includes(i) ? 1.28 : 1), dense = []; for (let i = 0; i < n - 1; i++) { const a = pts[i], b = pts[i + 1], far = Math.hypot(a[0] - b[0], a[1] - b[1]) > C * 2.2; for (let j = 0; j < (far ? 1 : 4); j++) { const u = j / 4; dense.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, rad(i) + (rad(i + 1) - rad(i)) * u, i + u]); } } if (n) dense.push([pts[n - 1][0], pts[n - 1][1], rad(n - 1), n - 1]); if (gh) c.globalAlpha = 0.6 + 0.2 * Math.sin(t * 10);
+        if (this.state !== 'dead' || this.dead < 0.12) { c.fillStyle = 'rgba(50,15,10,.24)'; c.beginPath(); for (const q of dense) { c.moveTo(q[0] + 3 + q[2], q[1] + 6); c.arc(q[0] + 3, q[1] + 6, q[2], 0, TAU); } c.fill(); c.fillStyle = gh ? '#8d6fd0' : AX.dk(BODY[1], 0.35); c.beginPath(); for (const q of dense) { c.moveTo(q[0] + q[2] + 1.8, q[1]); c.arc(q[0], q[1], q[2] + 1.8, 0, TAU); } c.fill(); for (let i = dense.length - 1; i >= 0; i--) { const q = dense[i], s = Math.floor(q[3]) % 4 < 2; c.fillStyle = gh ? (s ? '#d9c4ff' : '#b899f5') : s ? BODY[0] : BODY[1]; c.beginPath(); c.arc(q[0], q[1], q[2], 0, TAU); c.fill(); } c.fillStyle = 'rgba(255,255,255,.22)'; for (let i = 0; i < dense.length; i += 2) { const q = dense[i]; c.beginPath(); c.arc(q[0] - q[2] * 0.3, q[1] - q[2] * 0.38, q[2] * 0.34, 0, TAU); c.fill(); }
+          const H = pts[0], D = this.dir; c.save(); c.translate(H[0], H[1]); c.rotate(Math.atan2(D[1], D[0])); c.scale(C / 26, C / 26); const f = this.food.reduce((a, q) => Math.min(a, Math.hypot(q.x - S[0][0], q.y - S[0][1])), 9), op = Math.max(this.mouth > 0 ? 0 : f < 3 ? 1 - f / 3.4 : 0, 0); if (Math.sin(t * 3) > 0.75 && !op) { c.strokeStyle = '#ff4d5e'; c.lineWidth = 2; c.beginPath(); c.moveTo(12, 0); c.lineTo(19, 0); c.lineTo(23, -3); c.moveTo(19, 0); c.lineTo(23, 3); c.stroke(); } c.fillStyle = gh ? '#d9c4ff' : BODY[0]; c.beginPath(); c.arc(1, 0, 13.6, op * 0.75, TAU - op * 0.75); if (op) c.lineTo(-1, 0); c.closePath(); c.fill(); c.lineWidth = 1.8; c.strokeStyle = gh ? '#8d6fd0' : AX.dk(BODY[1], 0.35); c.stroke(); for (const s of [-1, 1]) { c.fillStyle = '#fff'; c.beginPath(); c.arc(1, s * 8, 5.4, 0, TAU); c.fill(); c.stroke(); c.fillStyle = '#1a1210'; c.beginPath(); c.arc(3, s * 8, 2.7, 0, TAU); c.fill(); } c.restore(); } c.globalAlpha = 1;
+        for (const p of this.parts) { c.globalAlpha = 1 - p.t / 0.6; c.fillStyle = p.c; c.beginPath(); c.arc(p.x, p.y, p.r, 0, TAU); c.fill(); } for (const f of this.floats) { c.globalAlpha = clamp(1 - f.age / 0.8, 0, 1); this.out(c, f.t, f.x, f.y - Math.max(0, f.age) * 30, 16 * (f.s || 1), f.c); } c.globalAlpha = 1; c.restore();
+        this.out(c, String(this.score), 14, 28, 30, '#fff', 'left'); this.out(c, 'best ' + Math.max(this.best, this.score), w - 14, 20, 13, '#fff', 'right'); this.out(c, 'course ' + this.course, w - 14, 38, 13, '#ffd23f', 'right');
+        if (this.comT > 0 && this.combo > 1) { c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(w / 2 - 40, 40, 80, 6); c.fillStyle = '#ffd23f'; c.fillRect(w / 2 - 40, 40, 80 * this.comT / 3.2, 6); this.out(c, 'x' + this.combo, w / 2, 24, 20, '#ffd23f'); }
+        let ix = 0; for (const q in this.fx) if (this.fx[q] > 0) { c.fillStyle = PW[q][0]; c.fillRect(this.bx, this.by + this.rows * C + 9 + ix * 5, this.cols * C * Math.min(1, this.fx[q] / 8), 4); ix++; }
+        if (this.state !== 'run' && !(this.state === 'dead' && this.dead < 0.5)) { const d = this.state === 'dead', n2 = (d ? 'OOPS!' : (this.title || 'Snack Attack').toUpperCase()).split(' '); c.fillStyle = 'rgba(50,15,12,.42)'; c.fillRect(-this.ox, -this.oy, this.W, this.H); n2.forEach((q, i) => this.out(c, q, w / 2, h * (d ? 0.3 : 0.27 + i * 0.11), Math.min(62, w * 1.35 / Math.max(5, q.length)), i % 2 ? '#fff' : '#ffd23f')); if (d) { this.out(c, String(this.score), w / 2, h * 0.43, 56, '#fff'); this.out(c, this.rec ? 'new best!' : 'best ' + this.best, w / 2, h * 0.52, 18, '#ffd23f'); } this.out(c, d ? 'swipe or tap to go again' : 'swipe to start', w / 2, h * (d ? 0.62 : 0.52) + Math.sin(t * 4) * 3, 17, '#fff'); }
       }
     }, MIX);
   }
-

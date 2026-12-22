@@ -25,7 +25,7 @@
           const b = document.createElement('button'); b.type = 'button'; b.className = 'fav'; const t = document.createElement('b'); t.textContent = f.t; b.appendChild(t);
           const x = document.createElement('i'); x.textContent = '✕'; x.setAttribute('aria-label', 'Remove from saved'); x.setAttribute('role', 'button'); b.appendChild(x);
           b.addEventListener('click', ev => {
-            if (ev.target === x) { FAV.list = FAV.list.filter(o => o !== f); FAV.save(); document.querySelectorAll('.slide').forEach(el => { const sl = SLIDES[+el.dataset.i], sb = el.querySelector('.rbtn.sv'); if (sl && sb && linkOf(sl) === f.l) { sb.classList.remove('on'); sb.querySelector('.n').textContent = fmt(sl.saves || 0); } }); render(); return; }
+            if (ev.target === x) { FAV.list = FAV.list.filter(o => o !== f); FAV.save(); SLIDES.forEach(sl => { const sb = sl.el && sl.el.querySelector('.rbtn.sv'); if (sl && sb && linkOf(sl) === f.l) { sb.classList.remove('on'); sb.querySelector('.n').textContent = fmt(sl.saves || 0); } }); render(); return; }
             const k = SLIDES.findIndex(sl => sl !== ESSAY && linkOf(sl) === f.l);
             if (k >= 0) { close(); ensureAhead(k + 2); feed.scrollTo({ top: k * feed.clientHeight }); }
             else location.href = (webby ? '/' : location.pathname) + '?g=' + encodeURIComponent(f.l); /* a re-skinned game that isn't in this feed: reload with it first */
@@ -35,10 +35,11 @@
         const h2 = document.createElement('h4'); h2.textContent = 'All games'; list.appendChild(h2);
       }
       if (!rows.length) { const p = document.createElement('p'); p.textContent = 'No games match "' + inp.value.trim() + '". Try a different word.'; list.appendChild(p); return; }
-      rows.slice(0, 60).forEach(r => { const b = document.createElement('button'); b.type = 'button'; const t = document.createElement('b'); t.textContent = r[1].title; const d = document.createElement('span'); d.textContent = r[1].tags + '  by @' + r[1].handle; b.appendChild(t); b.appendChild(d); b.addEventListener('click', () => { close(); feed.scrollTo({ top: r[0] * feed.clientHeight }); }); list.appendChild(b); });
+const grid = document.createElement('div'); grid.className = 'grid'; list.appendChild(grid);
+      rows.forEach(r => { const S = r[1], k = S.sk, b = document.createElement('button'), t = document.createElement('b'), d = document.createElement('span'); b.type = 'button'; b.setAttribute('aria-label', S.title); b.style.cssText = '--b:linear-gradient(160deg,' + k.bg[0] + ',' + k.bg[1] + ');--f:' + k.fg + ';--p:' + (k.pal[0] === k.bg[0] ? k.pal[1] : k.pal[0]) + ';--q:' + k.pal[2] + ';--w:' + (k.tfw || 800) + ';--tt:' + (k.tcase || 'none'); b.style.setProperty('--ff', k.font); if (S.title.length > 14) t.style.fontSize = '14.5px'; t.textContent = S.title; d.textContent = fmt(S.likes) + ' likes'; b.append(document.createElement('i'), t, d); b.addEventListener('click', () => { close(); feed.scrollTo({ top: r[0] * feed.clientHeight }); }); grid.appendChild(b); });
     };
-    const open = () => { ov.classList.add('on'); inp.value = ''; render(); setTimeout(() => { try { inp.focus(); } catch (_) {} }, 50); };
-    const close = () => { ov.classList.remove('on'); inp.blur(); };
+    const open = () => { ov.classList.add('on'); inp.value = ''; render(); if (window.matchMedia('(hover:hover)').matches) setTimeout(() => { try { inp.focus(); } catch (_) {} }, 50); };
+    const close = () => { ov.classList.remove('on'); inp.blur(); list.innerHTML = ''; };
     btn.addEventListener('click', open); ov.querySelector('#sx').addEventListener('click', close); inp.addEventListener('input', render);
     ['keydown', 'keyup'].forEach(t => ov.addEventListener(t, e => { e.stopPropagation(); if (t === 'keydown' && e.key === 'Escape') close(); }));
   })();

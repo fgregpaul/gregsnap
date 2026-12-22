@@ -9,7 +9,10 @@
   const openSheet = i => {
     const s = SLIDES[i];
     $('sheetTitle').textContent = fmt(s.comments) + ' comments';
-    $('sheetList').innerHTML = s.cm.map(c => '<li><div class="u">@' + c[0] + '<span class="lk">&#9825; ' + fmt(c[2]) + '</span></div><div class="t">' + c[1] + '</div></li>').join('');
+    const AVC = ['#ffd23f', '#7de3ff', '#ff9db0', '#a5f08a', '#c9a6ff', '#ffb27a', '#8fd0b8'];
+    $('sheetList').innerHTML = s.cm.map((c, k) => '<li><span class="ca" style="background:' + AVC[(c[0].charCodeAt(0) + c[0].length * 3) % 7] + '">' + c[0].replace(/^[^a-z]*/i, '').charAt(0).toUpperCase() + '</span><div class="u">@' + c[0] + '</div><button type="button" class="lk' + (c[3] ? ' on' : '') + '" data-k="' + k + '" aria-label="Like comment"><b>' + (c[3] ? '♥' : '♡') + '</b><span>' + fmt(c[2]) + '</span></button><div class="t">' + c[1] + '</div></li>').join('');
+    $('sheetList').onclick = e => { const b = e.target.closest('.lk'); if (!b) return; const c = s.cm[+b.dataset.k]; c[3] = !c[3]; c[2] += c[3] ? 1 : -1; b.classList.toggle('on', c[3]); b.firstChild.textContent = c[3] ? '♥' : '♡'; b.lastChild.textContent = fmt(c[2]); };
+    $('sheetList').scrollTop = 0;
     showSheet(sheet);
   };
 
@@ -308,19 +311,19 @@
   addEventListener('keydown', e => {
     if (paused) { if (e.code === 'Escape') closeAll(); else rigKey(e); return; }
     if (e.code === 'Escape') closeAll();
+    else if (e.code === 'PageDown') { e.preventDefault(); go(1); }
+    else if (e.code === 'PageUp') { e.preventDefault(); go(-1); }
     else if (games[cur] && games[cur].key && games[cur].key(wasd(games[cur], e))) { e.preventDefault(); }
     else if (e.code === 'Space') { const g = games[cur]; if (g && g.tap) { e.preventDefault(); g.tap(); } }
     else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') { const g = games[cur]; if (g && g.swipe) { e.preventDefault(); g.swipe(e.code === 'ArrowRight' ? 1 : -1); } }
     else if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))) { const b = document.getElementById('volB'); if (b) b.click(); }
-    else if (e.code === 'PageDown') { e.preventDefault(); go(1); }
-    else if (e.code === 'PageUp') { e.preventDefault(); go(-1); }
     else if (e.code === 'ArrowDown' || e.code === 'ArrowUp') { const g = games[cur]; e.preventDefault(); if (!(g && g.key && /Arrow(Up|Down)/.test(g.__ksrc || (g.__ksrc = String(g.key))))) go(e.code === 'ArrowDown' ? 1 : -1); }
   });
 
   /* live user counter */
   let users = 4812330119;
   const onl = document.getElementById('online');
-  setInterval(() => { users += Math.floor(rand(200, 900)); onl.textContent = users.toLocaleString('en-US'); }, 140);
+  setInterval(() => { users += Math.floor(rand(200, 900)); if (feedLanded() && !document.hidden) onl.textContent = users.toLocaleString('en-US'); }, 140);
 
   feed.focus({ preventScroll: true });
   requestAnimationFrame(frame);

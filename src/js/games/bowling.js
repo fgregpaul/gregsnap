@@ -82,7 +82,7 @@
   NEW_SLIDES.push(
     mk(makeCheckers(SKINS.felt, { mp: true }), 'Checkers', SKINS.felt, 'Classic checkers against the computer or a friend online. Jumps are forced and kings fly both ways.', '#checkers #boardgames #classic #1v1', 4.6e9, 1.2e9, 340e6, 'checkers'),
     mk(makeFleet(SKINS.navy, { mp: true }), 'Fleet', SKINS.navy, 'Hunt the hidden enemy ships while they hunt yours. Sink all five first. PLAY A FRIEND for 1v1 online.', '#battleship #strategy #navy #1v1', 5.9e9, 1.6e9, 460e6, 'fleet'),
-    mk(makePinball(SKINS.arcade), 'Pinball', SKINS.arcade, 'Tap left and right to flip. Hit the bumpers and chase the multiplier.', '#pinball #arcade #highscore', 8.7e9, 2.7e9, 830e6, 'pinball'),
+    mk(makePinball(SKINS.arcade), 'Pinball', SKINS.arcade, 'A full table: pop bumpers, slingshots, drop targets, a spinner, a secret lock and 3-ball multiball. Left side, left flipper. Right side, right flipper.', '#pinball #arcade #highscore', 8.7e9, 2.7e9, 830e6, 'pinball'),
     mk(makeDarts(SKINS.wood), 'Darts', SKINS.wood, 'Hold to steady your aim, let go to throw. Five rounds, three darts each.', '#darts #aim #bullseye', 3.4e9, 780e6, 160e6, 'darts'),
     mk(makeBowling(SKINS.bubblegum), 'Bowling', SKINS.bubblegum, 'Slide your ball, flick it up the lane and knock them all down.', '#bowling #strike #chill', 4.8e9, 1.1e9, 280e6, 'bowling')
   );

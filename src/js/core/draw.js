@@ -65,12 +65,12 @@
     x.fillStyle = g; x.fillRect(0, 0, w, h);
     const rnd = mulberry(7), p = sk.pat;
     x.fillStyle = sk.patc; x.strokeStyle = sk.patc;
-    if (p === 'dots') { for (let yy = 12; yy < h; yy += 22) for (let xx = (yy / 22 % 2) ? 22 : 11; xx < w; xx += 22) { x.beginPath(); x.arc(xx, yy, 3, 0, TAU); x.fill(); } }
-    else if (p === 'halftone') { for (let yy = 8; yy < h; yy += 13) for (let xx = (Math.round(yy / 13) % 2) ? 14 : 7; xx < w; xx += 14) { x.beginPath(); x.arc(xx, yy, 1 + 4.2 * (yy / h), 0, TAU); x.fill(); } }
+    if (p === 'dots') { x.beginPath(); for (let yy = 12; yy < h; yy += 22) for (let xx = (yy / 22 % 2) ? 22 : 11; xx < w; xx += 22) { x.moveTo(xx + 3, yy); x.arc(xx, yy, 3, 0, TAU); } x.fill(); }
+    else if (p === 'halftone') { x.beginPath(); for (let yy = 8; yy < h; yy += 13) for (let xx = (Math.round(yy / 13) % 2) ? 14 : 7; xx < w; xx += 14) { x.moveTo(xx + 1 + 4.2 * (yy / h), yy); x.arc(xx, yy, 1 + 4.2 * (yy / h), 0, TAU); } x.fill(); }
     else if (p === 'grid') { x.lineWidth = 1; for (let xx = 0; xx <= w; xx += 24) { x.beginPath(); x.moveTo(xx + .5, 0); x.lineTo(xx + .5, h); x.stroke(); } for (let yy = 0; yy <= h; yy += 24) { x.beginPath(); x.moveTo(0, yy + .5); x.lineTo(w, yy + .5); x.stroke(); } }
     else if (p === 'stripes') { x.lineWidth = 14; for (let i = -h; i < w + h; i += 38) { x.beginPath(); x.moveTo(i, h); x.lineTo(i + h, 0); x.stroke(); } }
     else if (p === 'ruled') { x.lineWidth = 1.2; for (let yy = 62; yy < h; yy += 28) { x.beginPath(); x.moveTo(0, yy); x.lineTo(w, yy); x.stroke(); } x.strokeStyle = 'rgba(226,54,43,.5)'; x.lineWidth = 1.6; x.beginPath(); x.moveTo(36, 0); x.lineTo(36, h); x.stroke(); }
-    else if (p === 'speck') { for (let i = 0; i < 380; i++) { x.beginPath(); x.arc(rnd() * w, rnd() * h, rnd() * 1.4 + .3, 0, TAU); x.fill(); } }
+    else if (p === 'speck') { x.beginPath(); for (let i = 0; i < 380; i++) { const a = rnd() * w, b = rnd() * h, r = rnd() * 1.4 + .3; x.moveTo(a + r, b); x.arc(a, b, r, 0, TAU); } x.fill(); }
     else if (p === 'pix') { for (let yy = 0; yy < h; yy += 8) for (let xx = ((yy / 8) % 2) * 8; xx < w; xx += 16) x.fillRect(xx, yy, 8, 8); }
     else if (p === 'splat') { for (let i = 0; i < 16; i++) { x.beginPath(); x.arc(rnd() * w, rnd() * h, 10 + rnd() * 30, 0, TAU); x.fill(); } }
     else if (p === 'rays') { const cx = w / 2, cy = h * 0.66, R = Math.hypot(w, h); for (let i = 0; i < 28; i += 2) { const a0 = i / 28 * TAU, a1 = (i + 1) / 28 * TAU; x.beginPath(); x.moveTo(cx, cy); x.arc(cx, cy, R, a0, a1); x.closePath(); x.fill(); } }
