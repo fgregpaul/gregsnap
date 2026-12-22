@@ -308,7 +308,7 @@
     { kind: 'hop', suffix: ['Hop', 'Bounce', 'Climb', 'Spring'], blurb: () => 'Drag left and right and keep bouncing up.', make: sk => makeHop(sk) },
     { kind: 'slice', suffix: ['Slice', 'Slash', 'Chop', 'Cut'], blurb: (g, b) => 'Swipe through the ' + lw(g) + '. Never the bombs.', make: (sk, g, b) => makeSlice(sk, g.slice(0, 3), b) },
     { kind: 'worm', suffix: ['Worm', 'Slither', 'Wriggle', 'Noodle'], blurb: () => 'Steer your worm. Eat dots. Avoid the other worms.', make: sk => makeWorm(sk) },
-    { kind: 'blobs', suffix: ['Blobs', 'Cells', 'Gobble', 'Munch'], blurb: () => 'Eat smaller blobs and grow. Avoid the bigger ones.', make: sk => makeBlobs(sk) },
+    { kind: 'blobs', suffix: ['Blobs', 'Cells', 'Gobble', 'Munch'], blurb: () => 'Eat, split, grow. Biggest one at the end wins.', make: sk => makeBlobs(sk) },
     { kind: 'hole', suffix: ['Hole', 'Sinkhole', 'Gulp', 'Vortex'], blurb: g => 'Swallow the ' + lw(g.slice(0, 2)) + ' and everything else. Grow fast.', make: (sk, g) => makeHole(sk, g) },
     { kind: 'quest', suffix: ['Quest', 'Dungeon', 'Crawl', 'Keep'], blurb: () => 'Find the key, unlock the door, beat the boss.', make: sk => makeQuest(sk) },
     { kind: 'gregle', suffix: ['Word', 'Guess', 'Lexi', 'Letters'], blurb: () => 'Guess the five-letter word in six tries.', make: sk => makeGregle(sk) },
@@ -326,9 +326,9 @@
     { kind: 'pairs', suffix: ['Pairs', 'Flip', 'Match', 'Memory'], blurb: () => 'Flip cards and find the matching pairs.', make: sk => makePairs(sk) },
     { kind: 'cross', suffix: ['Lanes', 'Crossing', 'Dash', 'Hopper'], blurb: () => 'Tap to hop, swipe to sidestep. Mind the trains.', make: sk => makeCross(sk) },
     /* more engines that were only hand-made before; each one is re-skinned by a different "author" like the rest */
-    { kind: 'rocks', suffix: ['Rocks', 'Debris', 'Meteors', 'Shards'], blurb: () => 'Drag to fly. Your ship fires on its own. Split every rock down to dust.', make: sk => makeRocks(sk) },
+    { kind: 'rocks', suffix: ['Rocks', 'Debris', 'Meteors', 'Shards'], blurb: () => 'Fly with one thumb, the guns fire themselves. Mind the lava ones.', make: sk => makeRocks(sk) },
     { kind: 'river', suffix: ['Ribbit', 'Pond', 'Stream', 'Lily'], blurb: () => 'Cross the road, hop the river, make it home.', make: sk => makeRiver(sk) },
-    { kind: 'fishing', suffix: ['Angler', 'Reel', 'Cast', 'Bobber'], blurb: () => 'Drag your hook through the deep. Big catches are worth more.', make: sk => makeFishing(sk) },
+    { kind: 'fishing', suffix: ['Angler', 'Reel', 'Cast', 'Bobber'], blurb: () => 'Dodge on the way down, grab on the way up.', make: sk => makeFishing(sk) },
     { kind: 'wobble', suffix: ['Wobble', 'Topple', 'Skyscraper', 'Tower'], blurb: () => 'Stack the blocks as high as you can. Miss the edge and it falls off.', make: sk => makeWobble(sk) },
     { kind: 'race', suffix: ['Circuit', 'Laps', 'Racer', 'Grid'], blurb: () => 'Three laps, seven rivals. Hold to turn, hold longer to drift, let go for a boost.', make: sk => makeGP(sk) },
     { kind: 'blast', suffix: ['Fit', 'Tiles', 'Pieces', 'Jam'], blurb: () => 'Drag blocks onto the board. Fill rows and columns to clear them.', make: sk => makeBlast(sk) },
@@ -346,9 +346,9 @@
     { kind: 'checkers', suffix: ['Checkers', 'Draughts', 'Kings', 'Jumps'], blurb: () => 'Classic checkers against the computer. Jumps are forced.', make: sk => makeCheckers(sk) },
     { kind: 'fleet', suffix: ['Fleet', 'Armada', 'Harbor', 'Sonar'], blurb: () => 'Hunt the hidden ships before they hunt yours.', make: sk => makeFleet(sk) },
     { kind: 'solitaire', suffix: ['Solitaire', 'Patience', 'Cards', 'Deal'], blurb: () => 'Tap or drag cards. Undo is free.', make: sk => makeSolitaire(sk) },
-    { kind: 'kitchen', suffix: ['Orders', 'Kitchen', 'Diner', 'Plate'], blurb: () => 'Build orders in the exact order. Customers do not wait forever.', make: sk => makeOrder(sk) },
+    { kind: 'kitchen', suffix: ['Orders', 'Kitchen', 'Diner', 'Plate'], blurb: () => 'Grill, stack, serve, before they lose it.', make: sk => makeOrder(sk) },
     { kind: 'encore', suffix: ['Encore', 'Strum', 'Tempo', 'Notes'], blurb: () => 'Four lanes, notes falling, tempo rising. Hold your combo.', make: sk => makeEncore(sk) },
-    { kind: 'boss', suffix: ['Boss', 'Barrage', 'Phase', 'Bullets'], blurb: () => 'One boss, three phases, endless bullets. Drag to dodge.', make: sk => makeBoss(sk) },
+    { kind: 'boss', suffix: ['Boss', 'Barrage', 'Phase', 'Bullets'], blurb: () => 'Six bosses, three phases each. Drag to dodge.', make: sk => makeBoss(sk) },
     { kind: 'dash', suffix: ['Spikes', 'Cube', 'Jumper', 'Sprinter'], blurb: () => 'Tap to jump over spikes and walls. One mistake and you restart.', make: sk => makeDash(sk) }
   ];
 

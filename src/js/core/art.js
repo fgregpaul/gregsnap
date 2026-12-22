@@ -13,6 +13,10 @@
       const x = o.getContext('2d'); x.scale(2, 2); paint(x, w, h); AX.C.set(key, o); return o;
     },
     put(c, o, x, y, s, a) { s = s || 1; if (a) { c.save(); c.translate(x, y); c.rotate(a); c.drawImage(o, -o.sw * s / 2, -o.sh * s / 2, o.sw * s, o.sh * s); c.restore(); } else c.drawImage(o, x - o.sw * s / 2, y - o.sh * s / 2, o.sw * s, o.sh * s); },
+    /* outlined text: o = { al, st (outline colour), lw } ; f = a font string from the game */
+    out(c, s, x, y, f, z, col, o) { o = o || {}; c.font = f; c.textAlign = o.al || 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = o.lw || Math.max(2.5, z * 0.22); c.strokeStyle = o.st || '#12101c'; c.strokeText(s, x, y); c.fillStyle = col; c.fillText(s, x, y); },
+    /* a soft round light, cached per colour */
+    glow(c, x, y, r, col, a) { const o = AX.spr('glow' + col, 64, 64, g => { const q = g.createRadialGradient(32, 32, 0, 32, 32, 32), h = AX.hex(col).join(','); q.addColorStop(0, 'rgba(' + h + ',.85)'); q.addColorStop(0.35, 'rgba(' + h + ',.32)'); q.addColorStop(1, 'rgba(' + h + ',0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); }); c.globalAlpha = a == null ? 1 : a; c.drawImage(o, x - r, y - r, r * 2, r * 2); c.globalAlpha = 1; },
     /* words the endless generator hands to games -> a little picture */
     PIC: { STAR: '⭐', MOON: '🌙', ORB: '🔮', EGG: '🥚', TACO: '🌮', PIE: '🥧', BUN: '🥯', FISH: '🐟', PEARL: '🦪', SHELL: '🐚', CAKE: '🍰', CANDY: '🍬', DONUT: '🍩', COOKIE: '🍪', CORN: '🌽', APPLE: '🍎', MILK: '🥛', ROSE: '🌹', TULIP: '🌷', DAISY: '🌼', GOAL: '⚽', WIN: '🏆', MVP: '🏅', NOTE: '🎵', BEAT: '🥁', CHORD: '🎸', GOLD: '🪙', GEM: '💎', CROWN: '👑', TAXI: '🚕', COIN: '🪙', TIP: '💵', SUN: '🌞', RAIN: '🌧️', BREEZE: '🍃', BANANA: '🍌', MANGO: '🥭', LEAF: '🍀', BOLT: '🔩', CHIP: '💾', GEAR: '⚙️', TEA: '🍵', COCOA: '☕', CAT: '🐱', DECK: '🛹', TRICK: '🎩', FLIP: '🥞' },
     pic(word, size) { const e = AX.PIC[word]; return e ? AX.spr('pic' + word + size, size, size, (x, w, h) => { x.font = Math.round(size * 0.8) + 'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(e, w / 2, h / 2 + size * 0.05); }) : null; },

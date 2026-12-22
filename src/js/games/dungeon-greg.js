@@ -216,7 +216,7 @@
   NEW_SLIDES.push(
     mk(makeQuest(SKINS.parchment), 'Dungeon Greg', SKINS.parchment, 'Find the key, unlock the door, beat the boss. Swing your sword at everything that moves.', '#adventure #dungeon #rpg', 8.8e9, 3.1e9, 1.4e9, 'quest'),
     mk(makeWorm(SKINS.midnight), 'Glow Worm', SKINS.midnight, 'Steer your worm. Eat the glowing dots. Make other worms crash into you.', '#io #worm #multiplayer', 12.3e9, 4.2e9, 1.9e9, 'worm'),
-    mk(makeBlobs(SKINS.mint), 'Blob Party', SKINS.mint, 'Eat smaller blobs and get big. Bigger blobs will eat you.', '#io #blobs #eatorbeeaten', 9.9e9, 3.6e9, 1.1e9, 'blobs'),
+    mk(makeBlobs(SKINS.mint), 'Blob Party', SKINS.mint, 'Eighteen jelly blobs in party hats, two and a half minutes, one cactus problem. Eat, split, grow. Biggest blob at the end wins.', '#io #blobs #eatorbeeaten', 9.9e9, 3.6e9, 1.1e9, 'blobs'),
     mk(makeHole(SKINS.sunset, ['SOFA', 'FRIDGE', 'VAN', 'BIN', 'SHED', 'BENCH']), 'Hole Hunter', SKINS.sunset, 'Drag the hole around town. Swallow things smaller than you. Get huge in 75 seconds. Inspired by Donut County.', '#hole #satisfying #minigames', 10.6e9, 3.9e9, 1.6e9, 'hole')
   );
 

@@ -180,36 +180,53 @@
     try { if (window.matchMedia('(max-width:699px)').matches) { document.documentElement.style.background = sk.bg[1]; document.body.style.background = sk.bg[1]; document.documentElement.style.setProperty('--sbc', sk.bg[0]); const tc = document.querySelector('meta[name=theme-color]'); if (tc) tc.setAttribute('content', sk.bg[0]); } } catch (_) {}
   };
   /* ---------- the pager ----------
-     The feed is not a scroller. Slides sit in #track (slide i at top: (i - base)*100%) and the track is moved with a CSS transform, so the
-     phone's compositor does the animating: swipes stay smooth even while the main thread is busy starting a game.
-     (Before: a snap-scrolling list whose scrollTop was set from JS every frame, with all 200+ posts in the page. On iPhones
-     every landing restyled the whole feed, which was the little hitch at the end of each scroll.)
-     Only posts within WAKE of the current one are in the page at all; the rest are built the first time you get near them.
-     Desktop moves the track with `top` instead of a transform, because the rail there is position:fixed. */
+     Phones: a real native scroller with scroll snap. iPhones hold touch events and requestAnimationFrame to 60 Hz but run native
+     scrolling at the display's full rate, so the feed tracks your finger at 120 Hz on a ProMotion screen, and keeps moving even
+     while JS is busy starting a game. JS only watches: never move the phone feed from a pointermove.
+     Desktop: the wheel, keys and arrows move the track's `top` (the rail there is position:fixed, so no transform and no scroller).
+     Both: slides sit at --i in a tall track, and only posts within WAKE of the current one are in the page; the rest are built the
+     first time you get near them. (With all 200+ in the page every landing restyled the lot: the old hitch at the end of a scroll.) */
   const track = document.createElement('div'); track.className = 'track'; feed.appendChild(track);
-  const narrow = window.matchMedia('(max-width:699px)');
-  let moving = false, landAt = 0, moveT = 0, moveRaf = 0, fdrag = null;
-  /* slides sit at top:(i - base)*100% and base becomes the current post on every landing, so the moving layer stays a few screens
-     tall however deep you scroll (Safari would otherwise back one enormous layer) */
-  let base = 0; const topOf = i => (i - base) * 100 + '%';
-  const place = (n, px) => {
-    const i = n - base, v = 'calc(' + (-i * 100) + '% + ' + (px || 0).toFixed(1) + 'px)';
-    if (narrow.matches) { track.style.top = '0'; track.style.transform = px ? 'translate3d(0,' + v + ',0)' : 'translate3d(0,' + (-i * 100) + '%,0)'; }
-    else { track.style.transform = 'none'; track.style.top = v; }
+  const narrow = window.matchMedia('(max-width:699px)'), phoneFeed = () => narrow.matches && !SOLO;
+  const natDesc = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop'), natTop = () => natDesc.get.call(feed), setNat = v => natDesc.set.call(feed, v);
+  let moving = false, landAt = 0, moveRaf = 0, fdrag = null, touching = 0, still = 0, lastScroll = 0;
+  let base = 0; /* desktop: the post the track is lined up with; stays 0 on phones */
+  const setBase = b => { if (b !== base) { base = b; track.style.setProperty('--base', b); } };
+  const place = (n, px) => { if (!phoneFeed()) track.style.top = 'calc(' + (-(n - base) * 100) + '% + ' + (px || 0).toFixed(1) + 'px)'; };
+  const nowPx = i => track.getBoundingClientRect().top - feed.getBoundingClientRect().top + (i - base) * feed.clientHeight; /* desktop: where the track is right now, relative to post i */
+  /* the phone feed can scroll as far as the last post that's built */
+  const extent = () => { let m = cur; while (SLIDES[m + 1] && SLIDES[m + 1].el && SLIDES[m + 1].el.isConnected) m++; track.style.setProperty('--n', m + 1); };
+  const pagerLanded = () => {
+    moving = false; still = 0; cancelAnimationFrame(moveRaf); feed.classList.remove('mv');
+    if (phoneFeed()) { setBase(0); track.style.top = '0'; extent(); const y = cur * feed.clientHeight; if (Math.abs(natTop() - y) > 0.5) setNat(y); } else { if (natTop()) setNat(0); setBase(cur); place(cur, 0); }
+    landAt = last = performance.now();
   };
-  const nowPx = i => track.getBoundingClientRect().top - feed.getBoundingClientRect().top + (i - base) * feed.clientHeight; /* where the track is on screen right now, relative to post i */
-  const pagerLanded = () => { moving = false; clearTimeout(moveT); cancelAnimationFrame(moveRaf); track.style.transition = 'none'; if (base !== cur) { base = cur; for (const el of track.children) el.style.top = topOf(+el.dataset.i); } place(cur, 0); feed.classList.remove('mv'); landAt = last = performance.now(); };
   feedLanded = () => !moving && !(fdrag && fdrag.on);
+  /* phone: follow the native scroller */
+  const watch = () => {
+    moveRaf = 0; if (!moving) return; const h = feed.clientHeight || 1, y = natTop(), k = clamp(Math.round(y / h), 0, SLIDES.length - 1);
+    if (k !== cur && SLIDES[k].el && SLIDES[k].el.isConnected) setCur(k);
+    still = !touching && Math.abs(y - cur * h) < 1 ? still + 1 : 0; if (still > 1) { pagerLanded(); return; }
+    if (!touching && performance.now() - lastScroll > 500) { pagerLanded(); return; } /* the snap never finished (it was interrupted): finish it */
+    moveRaf = requestAnimationFrame(watch);
+  };
+  feed.addEventListener('scroll', () => {
+    if (!phoneFeed()) { if (natTop()) setNat(0); return; } /* focusing something off-screen must not shift the desktop track */
+    lastScroll = performance.now(); if (!moving) { if (Math.abs(natTop() - cur * feed.clientHeight) < 1) return; moving = true; feed.classList.add('mv'); } if (!moveRaf) moveRaf = requestAnimationFrame(watch);
+  }, { passive: true });
+  ['touchstart', 'touchend', 'touchcancel'].forEach(t => feed.addEventListener(t, e => { touching = e.touches.length; }, { passive: true }));
+  { let lh = 0; try { new ResizeObserver(() => { const h = feed.clientHeight; if (!h || h === lh) return; lh = h; if (phoneFeed()) setNat(cur * h); }).observe(feed); } catch (_) {} } /* address bar, keyboard, rotation: stay on the post */
   const setCur = n => {
     if (SLIDES[cur] && SLIDES[cur].el) SLIDES[cur].el.classList.remove('is-cur');
     if (n !== cur || !entered) { cur = n; entered = true; pendEnter = n; }
     ensureAhead(n); attach(n, true);
     SLIDES[n].el.classList.add('is-cur');
+    if (phoneFeed()) { ensureAhead(n + 1); attach(n + 1, true); extent(); } /* the next one must be there before the next flick */
     for (const el of [...track.children]) { const j = +el.dataset.i; if (Math.abs(j - n) > WAKE + 1) detach(j); } /* never let posts pile up when someone flicks through fast */
   };
   let settledAt = -1, pendEnter = -1, entered = false, jobs = [], jobFor = -1, jobAt = 0;
   /* put post i in the page (building it the first time) with full-size canvas pixels */
-  const attach = (i, soft) => { const s = SLIDES[i]; if (!s) return; if (!s.el) buildSlide(s, i, soft && HEAVY.has(s.title)); else if (!s.el.isConnected) { s.el.style.top = topOf(i); track.appendChild(s.el); } if (s.wait) { if (!soft) s.wait(); } else if (s.game._wake) s.game._wake(); };
+  const attach = (i, soft) => { const s = SLIDES[i]; if (!s) return; if (!s.el) buildSlide(s, i, soft && HEAVY.has(s.title)); else if (!s.el.isConnected) { track.appendChild(s.el); } if (s.wait) { if (!soft) s.wait(); } else if (s.game._wake) s.game._wake(); };
   const detach = i => { const s = SLIDES[i]; if (!s || !s.el || !s.el.isConnected) return; if (s.game._sleep) s.game._sleep(); s.el.remove(); };
   /* the light part (colours, address, music) runs as the post lands; the heavy part (building the next posts, dropping far
      ones) is done one piece at a time while the feed is still and no finger is down */
@@ -217,7 +234,7 @@
     const i = cur;
     if (jobFor !== i) {
       jobFor = i; jobs = [];
-      for (let k = 1; k <= WAKE; k++) [i + k, i - k].forEach(j => { if (j < 0) return; const s = SLIDES[j]; if (!s || !s.el || !s.el.isConnected) jobs.push(() => { ensureAhead(j); attach(j, true); }); });
+      for (let k = 1; k <= WAKE; k++) [i + k, i - k].forEach(j => { if (j < 0) return; const s = SLIDES[j]; if (!s || !s.el || !s.el.isConnected) jobs.push(() => { ensureAhead(j); attach(j, true); if (phoneFeed()) extent(); }); });
       [i + 1, i + 2, i - 1].forEach(j => jobs.push(() => { const s = SLIDES[j], g = games[cur]; if (!s || !s.wait) return; if (g.state === 'run' && performance.now() - landAt > 1200) return 1; s.wait(); }));
       jobs.push(() => { track.querySelectorAll('.slide').forEach(el => { const j = +el.dataset.i; if (Math.abs(j - cur) > WAKE) detach(j); }); });
     }
@@ -249,7 +266,7 @@
     const el = document.createElement('section');
     el.className = 'slide'; el.dataset.i = i; s.el = el;
     const bgc = sk.bg[1], tagc = Math.abs(lum(sk.pal[0]) - lum(bgc)) > 0.3 ? sk.pal[0] : sk.fg;
-    el.style.cssText = 'top:' + topOf(i) + ';background:' + bgc + ';--sfg:' + sk.fg + ';--sdim:color-mix(in srgb,' + sk.fg + ' 84%,transparent);--stag:' + tagc + ';--sbgc:' + bgc +
+    el.style.cssText = '--i:' + i + ';background:' + bgc + ';--sfg:' + sk.fg + ';--sdim:color-mix(in srgb,' + sk.fg + ' 84%,transparent);--stag:' + tagc + ';--sbgc:' + bgc +
       ';--capbg:color-mix(in srgb,' + bgc + ' 93%,transparent);--tfont:' + sk.font + ';--tfw:' + sk.tfw + ';--tsize:' + sk.tsize + 'px;--tcase:' + sk.tcase + ';--tls:' + sk.tls;
     el.innerHTML =
       '<div class="play"><canvas id="g' + i + '" class="' + (s.game.hold ? 'hold' : '') + '" aria-label="' + s.title + ' game"></canvas></div>' +
@@ -283,38 +300,33 @@
   SLIDES.forEach(s => games.push(s.game)); /* games[i] is always post i's game, built or not */
   if (/[?&]debug/.test(location.search)) window.__gs = { games, SLIDES, SKINS, ensureAhead, get cur() { return cur; }, get skit() { return SKIT; } };
 
-  /* feed scrolling (deliberate only). Nothing here scrolls natively (touch-action:none), so taps and small drags in a game
-     can't move the feed by accident. On tap games (not .hold), the caption and the rail, a clear vertical swipe drags the
-     feed with your finger and moves one post if it went far enough or fast enough; .hold games keep every touch on their canvas. */
+  /* feed scrolling (deliberate only). On phones the browser scrolls (see the pager): tap games, the caption and the rail allow a
+     vertical pan (touch-action in style.css), .hold games keep every touch on their canvas unless the feed is moving.
+     feedSwipe below is only for touch screens 700px and wider (tablets), where the desktop layout is used. */
   let dragEnd = -1e9;
   /* glide to post n. v = finger speed in px/ms (positive = finger moving down); the curve starts at that speed so there's no jolt */
   const glide = (n, v) => {
-    const h = feed.clientHeight || 1, from = nowPx(n), sv = -(v || 0); clearTimeout(moveT); cancelAnimationFrame(moveRaf);
+    if (phoneFeed()) { setCur(n); Element.prototype.scrollTo.call(feed, { top: n * feed.clientHeight, behavior: 'smooth' }); return; }
+    const h = feed.clientHeight || 1, from = nowPx(n), sv = -(v || 0); cancelAnimationFrame(moveRaf);
     setCur(n);
     if (Math.abs(from) < 0.5) { pagerLanded(); return; }
     const toward = Math.sign(sv) === Math.sign(from), T = toward && Math.abs(sv) > 0.1 ? clamp(3 * Math.abs(from) / Math.abs(sv), 200, 360) : clamp(230 + Math.abs(from) / h * 130, 230, 380);
-    const sl = toward ? clamp(Math.abs(sv) * T / Math.abs(from), 1.2, 4) : 2.6, x1 = 0.24;
-    moving = true; feed.classList.add('mv'); track.style.transition = 'none'; place(n, from);
-    if (narrow.matches) {
-      void track.offsetWidth; track.style.transition = 'transform ' + T.toFixed(0) + 'ms cubic-bezier(' + x1 + ',' + Math.min(1, sl * x1).toFixed(3) + ',.32,1)'; place(n, 0);
-      moveT = setTimeout(pagerLanded, T + 20);
-    } else {
-      const t0 = performance.now(), step = () => { const k = Math.min(1, (performance.now() - t0) / T); place(n, from * Math.pow(1 - k, 3)); if (k < 1) moveRaf = requestAnimationFrame(step); else pagerLanded(); };
-      moveRaf = requestAnimationFrame(step);
-    }
+    moving = true; feed.classList.add('mv'); place(n, from);
+    const t0 = performance.now(), step = () => { const k = Math.min(1, (performance.now() - t0) / T); place(n, from * Math.pow(1 - k, 3)); if (k < 1) moveRaf = requestAnimationFrame(step); else pagerLanded(); };
+    moveRaf = requestAnimationFrame(step);
   };
   const jump = n => { n = clamp(Math.round(n) || 0, 0, 1e6); ensureAhead(n); attach(n); setCur(n); pagerLanded(); };
   function feedSwipe(el, game) {
     const mine = e => { const t = e.target; if (moving) return true; /* mid-glide every touch is the feed's, even on a .hold game */ if (t.tagName === 'CANVAS') return !game.hold; return !!(t.closest && t.closest('.cap,.rail')); };
     el.addEventListener('pointerdown', e => {
-      if (!e.isTrusted || e.pointerType === 'mouse' || paused || SOLO || !mine(e)) return; if (fdrag) { fdrag.multi = true; return; }
+      if (phoneFeed() || !e.isTrusted || e.pointerType === 'mouse' || paused || SOLO || !mine(e)) return; if (fdrag) { fdrag.multi = true; return; }
       fdrag = { id: e.pointerId, tg: e.target, x: e.clientX, y: e.clientY, i0: cur, on: false, multi: false, y0: e.clientY, H: [[e.timeStamp, e.clientY]] };
     });
     el.addEventListener('pointermove', e => {
       const d = fdrag; if (!d || d.id !== e.pointerId || d.multi) return; const dx = e.clientX - d.x, dy = e.clientY - d.y;
       if (!d.on) {
         if (!(Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx) * 1.4)) { d.H.push([e.timeStamp, e.clientY]); while (d.H.length > 2 && e.timeStamp - d.H[1][0] > 90) d.H.shift(); return; }
-        d.base = nowPx(cur); d.on = true; d.i0 = cur; clearTimeout(moveT); cancelAnimationFrame(moveRaf); moving = false; track.style.transition = 'none'; feed.classList.add('mv'); /* takes over mid-glide too */
+        d.base = nowPx(cur); d.on = true; d.i0 = cur; cancelAnimationFrame(moveRaf); moving = false; feed.classList.add('mv'); /* takes over mid-glide too */
         try { if (d.tg.tagName === 'CANVAS') d.tg.dispatchEvent(new PointerEvent('pointercancel', { pointerId: e.pointerId, pointerType: e.pointerType, bubbles: true })); } catch (_) {}
         d.y = e.clientY; if (jobs.length || !SLIDES[cur + 1] || !SLIDES[cur + 1].el) { ensureAhead(cur + 1); const j = dy < 0 ? cur + 1 : cur - 1; if (j >= 0) attach(j, true); }
       }
@@ -333,12 +345,10 @@
   feed.addEventListener('click', e => { if (performance.now() - dragEnd < 90) { e.stopPropagation(); e.preventDefault(); } }, true); /* a swipe that started on a button isn't a press */
   /* older code (and the tests) still "scrolls" the feed: same names, new pager */
   try {
-    const nat = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
-    feed.addEventListener('scroll', () => { nat.set.call(feed, 0); }, { passive: true }); /* focusing something off-screen must not shift the track */
     Object.defineProperty(feed, 'scrollTop', { get: () => cur * feed.clientHeight, set: v => jump(v / (feed.clientHeight || 1)) });
     feed.scrollTo = (o, y) => jump((typeof o === 'object' ? o.top : y) / (feed.clientHeight || 1));
   } catch (_) {}
-  narrow.addEventListener('change', () => pagerLanded());
+  narrow.addEventListener('change', () => { track.style.top = '0'; pagerLanded(); });
   jump(0); theme(SLIDES[0].sk);
   /* mouse wheel / trackpad: one post per gesture, momentum can't skip posts or nudge the feed */
   { let acc = 0, lock = 0, last = 0;
