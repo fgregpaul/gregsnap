@@ -9,7 +9,7 @@ Read this first. It is the memory for this project, so a fresh chat can pick up 
 - Live at **https://gregsnap.com** (GitHub Pages from `main`, custom domain in `CNAME`). Merging to `main` is deploying.
 - The app is **one page, `index.html`** (~5 MB, vanilla JS + canvas, no libraries except Google Fonts), but **it is built, not edited**: the source is split into ~160 files under `src/`, and `node build.js` glues them back into `index.html` (no npm, no dependencies). **Never edit `index.html` by hand**: edit `src/`, run `node build.js`, and commit both. See "How the code is laid out".
 - `dev/sigserver.js` is a tiny local signaling server for testing multiplayer offline (see `GregNet`).
-- Other files: `cpu.html` (CPU Platformer Quiz), `emt.html` (Morpheme Works), `abyssal.html` (Abyssal Garden, Noniv's MIT scene, shown in the feed by an iframe), `404.html` (redirects game links like `/chess` into the app, see `game links:`), `style.css` (404 page only), `cranberry.mp3`. Leave them alone unless asked.
+- Other files: `cpu.html` (CPU Platformer Quiz), `emt.html` (Morpheme Works), `abyssal.html` (Abyssal Garden, shown in the feed by an iframe; **also a built file**: edit `abyssal/src` or `abyssal/template.html`, then `node abyssal/build.js`), `404.html` (redirects game links like `/chess` into the app, see `game links:`), `style.css` (404 page only), `cranberry.mp3`. Leave them alone unless asked.
 - `stockfish/`: Stockfish 11 compiled to WebAssembly (GPL, from nmrugg/stockfish.js branch `Stockfish11`). Chess loads it as a Web Worker (`SFISH` in `src/js/games/chess.js`). It only works over http(s): from `file://` the game falls back to its built-in engine, so test Stockfish with a local server (`python3 -m http.server`).
 
 ## House rules (from the owner)
@@ -155,7 +155,7 @@ Plus the 7 Galaxy Casino games (Blackjack, Hold'em, Roulette, Slots, Crash, Mine
 
 | Game | File (in `src/js/`) | Inspired by | `kind` |
 |---|---|---|---|
-| Abyssal Garden | `games/abyssal-garden.js` | not ours — notes in `games/abyssal-garden.md` | `abyss` |
+| Abyssal Garden | `games/abyssal-garden.js` | Noniv's MIT underwater world, remixed into a game (wake 7 moon blooms) — notes in `games/abyssal-garden.md` | `abyss` |
 | Aim Lab | `games/batch-5j-blockblast-ttt-summit-circlebeat-aimlab.js` | Aim Lab — notes in `games/batch-5j-blockblast-ttt-summit-circlebeat-aimlab.md` | `aim` |
 | Arrow Out | `games/arrow-out.js` | arrow-escape puzzles — notes in `games/arrow-out.md` | `arrows` |
 | Balloon Words | `games/balloon-words.js` | hangman (a bear in a basket held up by 7 balloons; each wrong letter pops one) | `hang` |

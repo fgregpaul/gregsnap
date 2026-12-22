@@ -1,0 +1,207 @@
+<!doctype html>
+<!--
+  Abyssal Garden, by Noniv (Maksymilian Dendura): https://github.com/Noniv/abyssal-garden
+  Used in GregSnap under the MIT License, and changed a lot for it (Dec 2026): the seven moon blooms, orbs, stone
+  rings, columns, crystals, jellyfish and star whale, sharper phones, a wider upright view, new colours.
+  BUILT FILE: edit abyssal/src or abyssal/template.html, then run node abyssal/build.js
+
+  MIT License
+
+  Copyright (c) 2026 Noniv (Maksymilian Dendura)
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+-->
+<html lang=en>
+<head>
+<meta charset=utf-8>
+<title>Abyssal Garden</title>
+<meta name=viewport content="width=device-width,initial-scale=1">
+<meta name=theme-color content=#03131c>
+<style>
+/* The class on <body> is the state of the page:
+   l = loading, m = menu, g = in the scene (g p while the mouse is captured), l e = failed to start */
+html { background: #03131c; }
+body {
+  position: fixed; top: 0; left: 0; width: 100%; height: 100%; margin: 0; overflow: hidden;
+  background: radial-gradient(#0b3a4d, #03131c 70%);
+  font: 700 clamp(13px, .7vw + .9vh, 36px)/1.4 system-ui, sans-serif; color: #e8fbff;
+  -webkit-user-select: none; user-select: none;
+}
+
+/* the scene: blurred and dimmed behind the menu, comes into focus when you dive */
+canvas {
+  position: absolute; width: 100%; height: 100%; touch-action: none; cursor: crosshair;
+  transition: filter 1s, transform 1s, opacity 2s;
+}
+body:not(.g) canvas { filter: blur(1vmax) brightness(.5); transform: scale(1.06); }
+.l canvas { opacity: 0; }
+
+/* menu: the loading bar and the buttons share one grid cell, so nothing jumps when they swap */
+#m {
+  position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: min(2.2em, 6vmin);
+  padding: 1em 1em 4.5em; text-align: center; background: radial-gradient(#03131c00 30%, #03131ccc);
+  transition: opacity .5s, visibility .5s;
+}
+.g #m, .m #l, .l #g { opacity: 0; visibility: hidden; }
+h1 {
+  margin: 0; font: 900 min(4.4em, 12vw)/1 system-ui, sans-serif; letter-spacing: .05em; text-transform: uppercase;
+  color: #0000; background: linear-gradient(#fff 25%, #7ff3ff 60%, #14a9c4);
+  -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 .06em .2em #000c);
+}
+p { margin: 0; }
+#a { display: grid; width: min(27em, calc(100vw - 2.4em)); }
+#a > * { grid-area: 1/1; transition: opacity .8s, visibility .8s; }
+#s, #q, #k, #h { font-size: .8em; letter-spacing: .12em; text-transform: uppercase; }
+
+/* loading bar */
+#p {
+  height: .5em; margin: .4em 0 1em; overflow: hidden; border-radius: 1em; background: #03131c;
+  box-shadow: 0 0 0 2px #7ff3ff80, 0 0 1.5em #14a9c4;
+}
+#b {
+  display: block; height: 100%; background: linear-gradient(90deg, #14a9c4, #9ff6ff);
+  transform: scaleX(0); transform-origin: 0; will-change: transform;
+}
+.e #p { visibility: hidden; }
+.e #s { font-size: 1.1em; letter-spacing: 0; text-transform: none; }
+
+/* buttons */
+button, a {
+  display: flex; align-items: center; justify-content: center; gap: .6em; padding: .8em 1.4em; border: 0;
+  border-radius: .5em; background: #fff; box-shadow: inset 0 -.2em #0003, 0 .3em 1em #0009;
+  font: 800 1em/1.2 system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; text-decoration: none;
+  color: #03222d; cursor: pointer; transition: transform .12s, filter .12s;
+}
+button:hover, a:hover { transform: translateY(-.12em); filter: brightness(1.15); }
+button:active, a:active { transform: translateY(.1em); filter: brightness(.9); }
+:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+#g { display: grid; gap: min(1.2em, 3.5vmin); }
+#d {
+  padding: .9em; background: linear-gradient(#9ff6ff, #19c3d6); font-size: 1.3em;
+  box-shadow: inset 0 -.2em #0003, 0 0 2em #19c3d6b3;
+}
+
+/* credit: always at the bottom of the menu */
+#f { position: absolute; left: 0; right: 0; bottom: 1.5em; display: flex; justify-content: center; gap: 1em; font-size: .8em; }
+#f a { padding: .4em .8em; background: none; box-shadow: none; color: #e8fbff; opacity: .55; font-weight: 600; letter-spacing: .06em; text-transform: none; }
+svg { width: 1.5em; height: 1.5em; fill: currentColor; }
+
+/* dark plates under the dive button: detail level, list of controls, touch hint */
+#q, #k, #h { padding: 1em 1.6em; border-radius: .7em; background: #03131cb3; }
+
+/* detail level: three buttons in a row, the current one lit */
+#q { display: flex; align-items: center; gap: .4em; padding: .4em; }
+#q span { flex: 1; color: #7ff3ff; }
+#q button { flex: 1.2; padding: .7em 0; background: none; box-shadow: none; color: #e8fbff; }
+#q button:hover { background: #7ff3ff33; }
+#q .on { background: linear-gradient(#9ff6ff, #19c3d6); box-shadow: inset 0 -.2em #0003; color: #03222d; pointer-events: none; }
+
+/* list of controls: two groups, key caps right-aligned against their labels */
+#k { display: flex; justify-content: center; gap: 2em; text-align: left; }
+#k p { display: grid; grid-template-columns: auto auto; align-content: start; align-items: center; gap: .55em .9em; }
+#k p + p { padding-left: 2em; border-left: 2px solid #7ff3ff40; }
+#k i { display: flex; justify-self: end; align-items: center; gap: .25em; font-style: normal; }
+#k b {
+  min-width: 1.1em; padding: .2em .5em; border-radius: .35em; background: #e8fbff;
+  box-shadow: inset 0 -.15em #0004; color: #03222d; text-align: center;
+}
+#h { display: none; }
+@media (pointer: coarse), (max-height: 30em) {
+  #k { display: none; }
+}
+@media (pointer: coarse) {
+  #h { display: block; }
+}
+
+/* in the scene: a small menu button (hidden while the mouse is captured, Esc does the same) and the stats line */
+#o {
+  position: absolute; top: .6em; right: .6em; display: none; padding: .3em .6em; background: #03222dd9;
+  box-shadow: inset 0 0 0 2px #7ff3ff, 0 .3em 1em #0009; font-size: 1.3em; color: #e8fbff; opacity: .8;
+}
+.g #o { display: flex; }
+.p #o { display: none; }
+#i {
+  position: absolute; top: 1em; left: 1.2em; margin: 0; font: .8em/1.6 ui-monospace, Consolas, monospace;
+  white-space: pre-wrap; text-shadow: 0 1px 4px #000; pointer-events: none;
+}
+
+/* GregSnap: the game's own bits */
+#st { max-width: 24em; margin-top: -1em; font-weight: 600; text-wrap: balance; text-shadow: 0 1px 6px #000c; }
+#again { padding: .7em; background: #03222dcc; box-shadow: inset 0 0 0 2px #7ff3ff66; color: #e8fbff; font-size: .8em; }
+#again[hidden] { display: none; }
+#hu { position: absolute; top: .9em; left: 1em; display: none; align-items: center; gap: .9em; pointer-events: none; text-shadow: 0 1px 5px #000c; }
+.g #hu { display: flex; }
+#pp { display: flex; gap: .42em; }
+#pp i { width: .72em; height: .72em; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: #03222d99; box-shadow: inset 0 0 0 2px #e8fbff80; transition: background .6s, box-shadow .6s; }
+#pp i.on { background: var(--c); box-shadow: 0 0 .7em var(--c), inset 0 0 0 2px #fff; }
+#oc { font-size: .9em; font-variant-numeric: tabular-nums; }
+#oc::before { content: ""; display: inline-block; width: .6em; height: .6em; margin-right: .4em; border-radius: 50%; background: #ffd76a; box-shadow: 0 0 .6em #ffd76a; }
+#mk { position: absolute; left: 0; top: 0; width: 0; height: 0; display: none; opacity: 0; transition: opacity .4s; pointer-events: none; }
+.g #mk { display: block; }
+#mk b { position: absolute; left: -.75em; top: -.75em; width: 1.5em; height: 1.5em; box-sizing: border-box; border: 3px solid var(--c); border-radius: 50%; box-shadow: 0 0 .9em var(--c), 0 0 3px #0008; }
+#mk.off b { border-color: #0000; box-shadow: none; }
+#mk.off b::before { content: ""; position: absolute; left: 50%; top: 50%; margin: -.7em 0 0 -.62em; border: .62em solid #0000; border-top: 0; border-bottom: 1.1em solid var(--c); filter: drop-shadow(0 0 5px var(--c)) drop-shadow(0 1px 2px #000a); }
+#md { position: absolute; left: -3em; width: 6em; top: 1.1em; text-align: center; font-size: .85em; text-shadow: 0 1px 5px #000; }
+#to { position: absolute; left: 0; right: 0; top: 20%; padding: 0 1em; text-align: center; opacity: 0; transform: translateY(.6em); transition: opacity .7s, transform .7s; pointer-events: none; text-shadow: 0 2px 14px #000c; }
+#to.on { opacity: 1; transform: none; }
+.m #to { visibility: hidden; }
+#tb { font: 900 min(2.6em, 9.5vw)/1.1 system-ui, sans-serif; color: var(--c); text-wrap: balance; }
+#ts { margin-top: .3em; font-size: 1.05em; }
+@media (max-height: 34em) { #q { display: none; } }
+</style>
+</head>
+<body class=l>
+<canvas id=c></canvas>
+<div id=m>
+  <h1>Abyssal Garden</h1>
+  <p id=st>Seven moon blooms are asleep down here. Follow the lights and wake them.</p>
+  <div id=a>
+    <div id=l><div id=p><i id=b></i></div><p id=s>Diving…</p></div>
+    <div id=g>
+      <button id=d>Dive in</button>
+      <button id=again hidden>Start over</button>
+      <p id=q><span>Detail</span><button>Low</button><button>Medium</button><button>High</button></p>
+      <div id=k>
+        <p>
+          <i><b>W</b><b>A</b><b>S</b><b>D</b></i>Swim
+          <i><b>Q</b><b>E</b></i>Down / up
+          <i><b>Shift</b></i>Faster
+          <i><b>1</b>–<b>6</b></i>Viewpoints
+        </p>
+        <p>
+          <i><b>Esc</b></i>Menu
+          <i><b>M</b></i>Mute
+          <i><b>H</b></i>Stats
+        </p>
+      </div>
+      <p id=h>Hold to swim · slide to steer · second finger to go faster</p>
+    </div>
+  </div>
+  <p id=f><a href=https://github.com/Noniv/abyssal-garden target=_blank rel=noopener>World by Noniv · MIT · remixed for GregSnap</a></p>
+</div>
+<button id=o aria-label=Menu>≡</button>
+<div id=hu><div id=pp></div><span id=oc></span></div>
+<div id=mk><b></b><span id=md></span></div>
+<div id=to><div id=tb></div><div id=ts></div></div>
+<pre id=i></pre>
+<script>
+/*SCRIPT*/
+</script>
+</body>
+</html>

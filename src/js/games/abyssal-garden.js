@@ -1,8 +1,8 @@
-  /* ===== Abyssal Garden: someone else's WebGPU underwater world (by Noniv, MIT; github.com/Noniv/abyssal-garden).
-     Not our code: the scene lives untouched-ish in abyssal.html (license at its top) and this post just frames it.
-     The iframe only exists while this is the current post and the page is visible, so the heavy WebGPU scene never
-     runs (or holds GPU memory) off-screen; scrolling away removes it. hold: the iframe takes every touch, so you
-     scroll past it from the caption/rail. ===== */
+  /* ===== Abyssal Garden: a WebGPU underwater world by Noniv (MIT; github.com/Noniv/abyssal-garden), remixed for GregSnap
+     into a small game: wake seven moon blooms. The scene is abyssal.html, built from abyssal/ (node abyssal/build.js);
+     this post just frames it. The iframe only exists while this is the current post and the page is visible, so the
+     heavy WebGPU scene never runs (or holds GPU memory) off-screen; scrolling away removes it (progress is saved).
+     hold: the iframe takes every touch, so you scroll past it from the caption/rail. ===== */
   function makeAbyss(sk) {
     let host = null, fr = null, g = null, slide = null, chk = 0;
     const place = () => { if (!host || !g) return; host.style.left = g.ox + 'px'; host.style.top = g.oy + 'px'; host.style.width = g.w + 'px'; host.style.height = g.h + 'px'; };
@@ -32,7 +32,7 @@
   }
   skin('abyss', { bg: ['#03131c', '#0b3a4d'], pat: 'none', fg: '#e8fbff', dim: '#7fb8c4', panel: '#062431', pfg: '#e8fbff', dark: true, line: '#7ff3ff', lw: 0, r: 10, pal: ['#7ff3ff', '#14a9c4', '#9ff6ff', '#ff5e5b'], good: '#7ff3ff', bad: '#ff5e5b', font: 'system-ui,sans-serif', fw: 800, fs: 1, mono: 'ui-monospace,Consolas,monospace', mw: 500, ms: 0.9, veil: 'rgba(3,19,28,.85)', vfg: '#e8fbff', slide: '#03131c', sbgc: '#03131c', sfg: '#e8fbff', sdim: '#7fb8c4', stag: '#7ff3ff', tsize: 26, tfw: 900, tls: '.05em' });
   {
-    const AB = mk(makeAbyss(SKINS.abyss), 'Abyssal Garden', SKINS.abyss, 'A whole underwater world in one 97 KB file: kelp forests, coral, fish schools and the occasional manta. No goal, just swim. Hold to swim, slide to steer (WASD + mouse on PC). Needs WebGPU.', '#underwater #webgpu #chill #swim', 14.2e9, 2.6e9, 3.9e9, 'abyss');
+    const AB = mk(makeAbyss(SKINS.abyss), 'Abyssal Garden', SKINS.abyss, 'Seven giant moon blooms are asleep at the bottom of the sea. Follow the lights, swim through the old stone rings, wake them all, then look up. Hold to swim, slide to steer (WASD + mouse on PC). World by Noniv.', '#underwater #explore #chill #swim', 14.2e9, 2.6e9, 3.9e9, 'abyss');
     AB.handle = 'noniv'; AB.music = 'original sound - noniv'; AB.quiet = true;
     NEW_SLIDES.push(AB);
   }
