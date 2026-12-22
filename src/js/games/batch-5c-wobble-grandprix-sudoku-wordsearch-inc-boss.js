@@ -128,42 +128,6 @@
     }, MIX);
   }
 
-  function makeBoss(sk) {
-    return Object.assign({
-      sk, hold: true, title: 'Boss Rush', how: 'Drag to dodge. You shoot automatically. Bring the boss down through 3 phases.',
-      state: 'ready', score: 0, best: 0, lives: 3, dead: 0, shake: 0, flash: 0, floats: [], px: 0, py: 0, tx: 0, ty: 0, bx: 0, by: 0, hp: 1, bl: [], eb: [], t: 0, cd: 0, ac: 0, inv: 0, phase: 1, boss: 1, parts: [],
-      layout() {},
-      reset() { this.px = this.tx = this.w / 2; this.py = this.ty = this.h * 0.82; this.bx = this.w / 2; this.by = this.h * 0.2; this.hp = 1; this.bl = []; this.eb = []; this.t = 0; this.cd = 0; this.ac = 1.5; this.inv = 1; this.phase = 1; this.boss = 1; this.score = 0; this.lives = 3; this.parts = []; this.floats = []; this.state = 'ready'; },
-      enter() { this.reset(); },
-      bind(cv) { const mv = e => { const p = ptrPos(cv, e); this.tx = p[0]; this.ty = p[1] - 50; }; cv.addEventListener('pointerdown', e => { if (this.kick()) return; mv(e); try { cv.setPointerCapture(e.pointerId); } catch (_) {} }); cv.addEventListener('pointermove', mv); },
-      key(e) { if (this.state !== 'run' || e.type !== 'keydown') return false; const d = { ArrowLeft: [-60, 0], ArrowRight: [60, 0], ArrowUp: [0, -60], ArrowDown: [0, 60] }[e.code]; if (!d) return false; this.tx = clamp(this.px + d[0], 10, this.w - 10); this.ty = clamp(this.py + d[1], 10, this.h - 10); return true; },
-      fire() { const ph = this.phase, n = this.boss, sp = 130 + n * 12 + ph * 15; this.ac = Math.max(0.7, 1.7 - ph * 0.25 - n * 0.05); const k = Math.floor(this.t * 10) % 3;
-        if (ph === 1) { const a0 = Math.atan2(this.py - this.by, this.px - this.bx); for (let i = -2; i <= 2; i++) this.eb.push({ x: this.bx, y: this.by, vx: Math.cos(a0 + i * 0.22) * sp, vy: Math.sin(a0 + i * 0.22) * sp }); }
-        else if (ph === 2) { const n2 = 14, off = rand(0, TAU); for (let i = 0; i < n2; i++) { const a = off + i / n2 * TAU; this.eb.push({ x: this.bx, y: this.by, vx: Math.cos(a) * sp * 0.8, vy: Math.sin(a) * sp * 0.8 }); } }
-        else { const a0 = Math.atan2(this.py - this.by, this.px - this.bx); for (let i = 0; i < 3; i++) this.eb.push({ x: this.bx, y: this.by, vx: Math.cos(a0 + (i - 1) * 0.3) * sp * 1.2, vy: Math.sin(a0 + (i - 1) * 0.3) * sp * 1.2 }); const off = this.t; for (let i = 0; i < 8; i++) { const a = off + i / 8 * TAU; this.eb.push({ x: this.bx, y: this.by, vx: Math.cos(a) * sp * 0.7, vy: Math.sin(a) * sp * 0.7 }); } }
-        sfx(220, 0.08, 0.04, 'sawtooth'); },
-      tick(dt) {
-        this.decay(dt); if (this.state === 'dead') { this.dead += dt; return; } if (this.state !== 'run') return; this.t += dt; const w = this.w, h = this.h;
-        this.px += (this.tx - this.px) * Math.min(1, dt * 12); this.py += (this.ty - this.py) * Math.min(1, dt * 12); this.px = clamp(this.px, 10, w - 10); this.py = clamp(this.py, 70, h - 10); this.inv = Math.max(0, this.inv - dt);
-        this.bx = w / 2 + Math.sin(this.t * (0.6 + this.phase * 0.2)) * w * 0.32; this.by = h * 0.18 + Math.sin(this.t * 0.9) * 14;
-        this.ac -= dt; if (this.ac <= 0) this.fire();
-        this.cd -= dt; if (this.cd <= 0) { this.cd = 0.14; this.bl.push({ x: this.px - 5, y: this.py - 10, vy: -520 }, { x: this.px + 5, y: this.py - 10, vy: -520 }); }
-        this.bl.forEach(b => { b.y += b.vy * dt; if (Math.abs(b.x - this.bx) < 34 && Math.abs(b.y - this.by) < 26) { b.dead = true; this.hp -= 0.0065 / (1 + this.boss * 0.25); this.score += 2; this.best = Math.max(this.best, this.score); } }); this.bl = this.bl.filter(b => !b.dead && b.y > -10);
-        this.eb.forEach(b => { b.x += b.vx * dt; b.y += b.vy * dt; if (!this.inv && Math.hypot(b.x - this.px, b.y - this.py) < 9) { b.dead = true; this.inv = 1.5; buzz(40); this.eb = this.eb.filter(q => Math.hypot(q.x - this.px, q.y - this.py) > 50); this.hurt('Hit!', this.px, this.py); } }); this.eb = this.eb.filter(b => !b.dead && b.x > -20 && b.x < w + 20 && b.y > -20 && b.y < h + 20);
-        const np = this.hp > 0.66 ? 1 : this.hp > 0.33 ? 2 : 3; if (np !== this.phase) { this.phase = np; this.eb = []; this.floats.push({ t: 'Phase ' + np, x: w / 2, y: h * 0.4, age: 0, c: 'bad' }); this.flash = 0.2; sfx(90, 0.4, 0.07, 'sawtooth'); }
-        if (this.hp <= 0) { this.score += 200 * this.boss; this.best = Math.max(this.best, this.score); this.floats.push({ t: 'BOSS DOWN +' + 200 * this.boss, x: w / 2, y: h * 0.4, age: 0, c: 'good' }); JING('win'); this.boss++; this.hp = 1; this.phase = 1; this.eb = []; this.ac = 2; this.inv = 2; }
-      },
-      draw() {
-        const c = this.ctx, w = this.w, h = this.h, sk = SK; drawBg(c, w, h);
-        this.eb.forEach(b => { dot(c, b.x, b.y, 5, sk.pal[0], { lw: 0 }); dot(c, b.x, b.y, 2, '#fff', { lw: 0 }); }); c.fillStyle = sk.pal[3]; this.bl.forEach(b => c.fillRect(b.x - 1.5, b.y - 7, 3, 12));
-        const bx = this.bx, by = this.by; c.fillStyle = sk.pal[0]; c.strokeStyle = sk.fg; c.lineWidth = 3; c.beginPath(); c.moveTo(bx - 34, by - 12); c.lineTo(bx, by + 28); c.lineTo(bx + 34, by - 12); c.lineTo(bx + 18, by - 26); c.lineTo(bx - 18, by - 26); c.closePath(); c.fill(); c.stroke(); dot(c, bx, by - 4, 8 + this.phase * 2, sk.pal[1], { lw: 0 }); dot(c, bx, by - 4, 4, '#000', { lw: 0 });
-        if (this.state !== 'dead' && (this.inv <= 0 || Math.floor(this.inv * 10) % 2)) { c.fillStyle = sk.pal[2]; c.strokeStyle = sk.fg; c.lineWidth = 2; c.beginPath(); c.moveTo(this.px, this.py - 12); c.lineTo(this.px + 10, this.py + 9); c.lineTo(this.px, this.py + 4); c.lineTo(this.px - 10, this.py + 9); c.closePath(); c.fill(); c.stroke(); dot(c, this.px, this.py, 3, '#fff', { lw: 0 }); }
-        box(c, 16, 28, w - 32, 10, { fill: 'rgba(255,255,255,.15)', r: 5, hard: 0, soft: 0, lw: 0 }); box(c, 16, 28, Math.max(6, (w - 32) * Math.max(0, this.hp)), 10, { fill: sk.pal[0], r: 5, hard: 0, soft: 0, lw: 0 });
-        txt(c, 'BOSS ' + this.boss, 16, 56, 12, sk.dim, 'left', MONO); txt(c, String(this.score), w - 14, 58, 18, sk.fg, 'right'); for (let i = 0; i < this.lives; i++) txt(c, '♥', 16 + i * 18, h - 14, 16, sk.pal[0], 'left');
-        drawFloats(c, this); flashFx(c, this); endVeil(this);
-      }
-    }, MIX);
-  }
 
   skin('dusk', { bg: ['#ffb199', '#6a4c93'], pat: 'none', patc: 'rgba(255,255,255,.1)', fg: '#ffffff', dim: '#ffe3d6', panel: '#fff1e8', pfg: '#3b2a5a', dark: true, line: '#3b2a5a', lw: 0, soft: 10, shc: 'rgba(40,10,70,.35)', r: 8, pal: ['#ff6b6b', '#ffd166', '#06d6a0', '#118ab2'], good: '#06d6a0', bad: '#ff6b6b', font: '"DM Serif Display","Georgia",serif', fw: 400, fs: 1, mono: '"DM Mono","Courier New",monospace', mw: 500, ms: 0.9, veil: 'rgba(60,30,100,.8)', vfg: '#ffffff', slide: '#3b2a5a', sbgc: '#3b2a5a', sfg: '#ffffff', sdim: '#ffd9c7', stag: '#ffd166', tsize: 28, tfw: 400, tls: '0', frame: 'border-radius:22px;box-shadow:0 14px 32px rgba(60,20,100,.45)' });
   skin('track', { bg: ['#3a7d44', '#2f6b39'], pat: 'stripes', patc: 'rgba(255,255,255,.05)', fg: '#ffffff', dim: '#cde8d2', panel: '#2a2a2e', pfg: '#ffffff', dark: true, line: '#e63946', lw: 0, r: 4, pal: ['#e63946', '#ffd60a', '#4cc9f0', '#44444c'], good: '#4cc9f0', bad: '#e63946', font: '"Racing Sans One","Impact",sans-serif', fw: 400, fs: 1, mono: '"Share Tech Mono","Courier New",monospace', mw: 400, ms: 1, dcase: 'upper', veil: 'rgba(30,60,35,.84)', vfg: '#ffffff', slide: '#1e4a26', sbgc: '#1e4a26', sfg: '#ffffff', sdim: '#b8dcc0', stag: '#ffd60a', tsize: 27, tfw: 400, tls: '.04em', tcase: 'uppercase', frame: 'box-shadow:0 0 0 3px #e63946,0 0 0 6px #fff' });
@@ -178,6 +142,6 @@
     mk(makeSudoku(SKINS.newsprint), 'Sudoku', SKINS.newsprint, 'A fresh puzzle every time, with exactly one solution. Three mistakes allowed.', '#sudoku #brain #puzzle', 2.9e9, 610e6, 120e6, 'sudoku'),
     mk(makeWordSearch(SKINS.highlighter), 'Word Search', SKINS.highlighter, 'Six hidden words, ninety seconds. Drag across the letters to circle them.', '#wordsearch #words #chill', 3.2e9, 720e6, 140e6, 'wordsearch'),
     mk(makeInc(SKINS.bank), 'Greg Inc.', SKINS.bank, 'Tap, invest, expand. Turn a lemonade stand into a moon base in 60 seconds.', '#tycoon #idle #money', 5.7e9, 1.3e9, 330e6, 'tycoon'),
-    mk(makeBoss(SKINS.crimson), 'Boss Rush', SKINS.crimson, 'One boss, three phases, endless bullets. Drag to dodge, the ship does the shooting.', '#boss #bullethell #hard', 8.1e9, 2.4e9, 700e6, 'boss')
+    mk(makeBoss(SKINS.crimson), 'Boss Rush', SKINS.crimson, 'Six bosses, three phases each, bullets everywhere. An angry alarm clock, a queen wasp, a disco ball, the actual moon. Pick an upgrade after every win.', '#boss #bullethell #hard', 8.1e9, 2.4e9, 700e6, 'boss')
   );
 

@@ -45,10 +45,16 @@ body{
 .feed{
   position:absolute;inset:0;overflow:hidden;overflow:clip;outline:none;touch-action:none;
 }
-/* the pager (core/feed.js): slide i sits at top:(i - base)*100% and the whole track moves; see "the pager" there */
-.track{position:absolute;left:0;right:0;top:0;height:100%}
-.slide{position:absolute;left:0;right:0;height:100%;overflow:hidden;touch-action:none}
-@media (max-width:699px){.track{will-change:transform;backface-visibility:hidden;-webkit-backface-visibility:hidden}.slide{contain:strict;will-change:transform}}
+/* the pager (core/feed.js): slide i sits i screens down the track. Desktop moves the track; phones scroll it natively (120 Hz) */
+.track{position:absolute;left:0;right:0;top:0;height:100%;--base:0;--n:1}
+.slide{position:absolute;left:0;right:0;top:calc((var(--i) - var(--base)) * 100%);height:100%;overflow:hidden;touch-action:none}
+@media (max-width:699px){
+  html:not(.solo) .feed{overflow:hidden scroll;scroll-snap-type:y mandatory;overscroll-behavior:contain;overflow-anchor:none;scrollbar-width:none;container-type:size;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+  html:not(.solo) .feed::-webkit-scrollbar{display:none}
+  html:not(.solo) .track{position:relative;height:calc(var(--n) * 100cqh)}
+  html:not(.solo) .slide{top:calc(var(--i) * 100cqh);height:100cqh;contain:strict;scroll-snap-align:start;scroll-snap-stop:always;touch-action:pan-y}
+  html:not(.solo) .play canvas:not(.hold),html:not(.solo) .mv .play canvas{touch-action:pan-y}
+}
 .mv .mq span,.mv~* .live i{animation-play-state:paused}
 
 .play{

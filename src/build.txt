@@ -51,6 +51,10 @@ games/fleet.js
 games/pinball.js
 games/darts.js
 games/bowling.js
+games/boss-rush.js
+games/space-rocks.js
+games/fishing.js
+games/order-up.js
 games/batch-5b-rocks-river-fishing-encore-order.js
 games/grand-prix.js
 games/batch-5c-wobble-grandprix-sudoku-wordsearch-inc-boss.js
