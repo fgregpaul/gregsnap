@@ -5,7 +5,21 @@
 // Layers: rumble, surface wash, water rush (follows camera speed), drone, bubbles, chimes and distant whale calls.
 let AC, OUT, muted = false;
 const snd = {}; // GregSnap: sounds the game asks for (orb, gate, wake, whale), filled in once audio runs
-const VOL = 0.78; // master level: about -18.5 LUFS, peaks near -5.5 dBFS
+// GregSnap: loudness = this page's own slider (menu, 0-100, kept in localStorage.abyssalVol) x GregSnap's volume slider and
+// mute (window.__gsVol of the page that frames this one; its default, 80, counts as 1). Checked 10 times a second.
+let vol = 50; try { const v = localStorage.abyssalVol; if (v) vol = clamp(+v || 0, 0, 100); } catch {}
+let lastG = -1;
+const level = () => {
+  let g = muted ? 0 : 0.42 * (vol / 100) ** 2;
+  try { const p = parent !== window && parent.__gsVol; if (p) g *= p.mute ? 0 : (p.v / 80) ** 2; } catch {}
+  return g;
+};
+const setLevel = (fade = 0.06) => { const g = level(); if (OUT && abs(g - lastG) > 1e-5) { lastG = g; OUT.gain.cancelScheduledValues(0); OUT.gain.setTargetAtTime(g, AC.currentTime, fade); } };
+{
+  const r = $('vr'); r.value = vol;
+  r.oninput = () => { vol = +r.value; muted = false; keep('abyssalVol', vol); sound(); setLevel(); };
+  r.onchange = () => snd.orb?.(2); // a sample of the new level
+}
 function mkSound(ac) {
   const sr = ac.sampleRate;
   // node of class C with options o, connected to every node / param in `to`; sources start at once
@@ -40,14 +54,15 @@ function mkSound(ac) {
     f.setValueAtTime(f0, t); f.exponentialRampToValueAtTime(f1, t + dur);
     g.setValueAtTime(0, t); g.linearRampToValueAtTime(vol, t + att); g.setTargetAtTime(0, t + att, (dur - att) / 5);
   };
-  snd.orb = (n) => { const t = ac.currentTime + 0.01, f = 587.33 * pow(2, [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24][min(n, 10)] / 12); play(ping, t, f, f, 0.9, 0.09, 0.004); play(ping, t + 0.05, f * 2, f * 2, 0.6, 0.03, 0.004); };
-  snd.gate = () => { const t = ac.currentTime + 0.01; play(ping, t, 220, 660, 0.9, 0.07, 0.25); };
-  snd.wake = (n) => { const t = ac.currentTime + 0.02; [0, 7, 12, 16, 19, 24].forEach((s, i) => play(ping, t + i * 0.09, 146.83 * pow(2, (s + [0, 0, 5, 7, 9, 5, 12, 12][n]) / 12), 146.83 * pow(2, (s + [0, 0, 5, 7, 9, 5, 12, 12][n]) / 12), 4.5, 0.09, 0.03)); play(whale, t, 73, 147, 3, 0.12, 0.8); };
-  snd.whale = () => { const t = ac.currentTime + 1.5; [[150, 260, 3], [240, 190, 2.4], [200, 420, 3.6]].reduce((q, [a, b, d]) => (play(whale, q, a, b, d, 0.2, d * 0.4), q + d * 0.8), t); };
+  snd.orb = (n) => { const t = ac.currentTime + 0.01, f = 587.33 * pow(2, [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24][min(n, 10)] / 12); play(ping, t, f, f, 0.9, 0.055, 0.004); play(ping, t + 0.05, f * 2, f * 2, 0.6, 0.016, 0.004); };
+  snd.gate = () => { const t = ac.currentTime + 0.01; play(ping, t, 220, 660, 0.9, 0.05, 0.25); };
+  snd.wake = (n) => { const t = ac.currentTime + 0.02; [0, 7, 12, 16, 19, 24].forEach((s, i) => play(ping, t + i * 0.09, 146.83 * pow(2, (s + [0, 0, 5, 7, 9, 5, 12, 12][n]) / 12), 146.83 * pow(2, (s + [0, 0, 5, 7, 9, 5, 12, 12][n]) / 12), 4.5, 0.05, 0.03)); play(whale, t, 73, 147, 3, 0.08, 0.8); };
+  snd.whale = () => { const t = ac.currentTime + 1.5; [[150, 260, 3], [240, 190, 2.4], [200, 420, 3.6]].reduce((q, [a, b, d]) => (play(whale, q, a, b, d, 0.13, d * 0.4), q + d * 0.8), t); };
   const NOTES = [0, 2, 5, 7, 9, 12, 14, 17, 19]; // D major pentatonic, in semitones above A4
   let lt = ac.currentTime, tB = lt + 1.5, tC = lt + 5, tW = lt + 12, lx = F[CX], ly = F[CY], lz = F[CZ];
-  out.gain.setTargetAtTime(VOL, lt, 1);
+  setLevel(1); // fades in
   return () => {
+    setLevel();
     const now = ac.currentTime, t = now + 0.05, dt = now - lt;
     if (dt <= 0) return;
     let v = hypot(F[CX] - lx, F[CY] - ly, F[CZ] - lz) / dt; if (v > 60) v = 0; // ignore jumps to a viewpoint
@@ -72,5 +87,5 @@ function sound() {
   if (!AC) { AC = new AudioContext({ latencyHint: 'playback' }); setInterval(mkSound(AC), 100); }
   if (AC.state === 'suspended' && !document.hidden) AC.resume();
 }
-const mute = () => { muted = !muted; OUT.gain.setTargetAtTime(muted ? 0 : VOL, AC.currentTime, 0.08); };
+const mute = () => { muted = !muted; sound(); setLevel(); };
 document.addEventListener('visibilitychange', () => { if (AC) document.hidden ? AC.suspend() : AC.resume(); });

@@ -61,4 +61,4 @@ function play(dt) {
   const ds = round(bd) + ' m'; if (elDist.textContent !== ds) elDist.textContent = ds;
 }
 // GregSnap tests: abyssal.html?debug
-if (location.search.includes('debug')) window.__ab = { device, ctx, FMT, F, POSES, render, lookAt, LIFE, BLOOMS, flyPts, wk, awake, play, wakeUp, collide, UB, set: (o) => { if ('menu' in o) ui(o.menu); }, get: () => ({ boost, nAwake, nGot, nOrb, W, H, TANH, LV, POSH, pix }) };
+if (location.search.includes('debug')) window.__ab = { sound, get snd() { return snd; }, audio: () => ({ AC, OUT }), device, ctx, FMT, F, POSES, render, lookAt, LIFE, BLOOMS, flyPts, wk, awake, play, wakeUp, collide, UB, set: (o) => { if ('menu' in o) ui(o.menu); }, get: () => ({ boost, nAwake, nGot, nOrb, W, H, TANH, LV, POSH, pix }) };
