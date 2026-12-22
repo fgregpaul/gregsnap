@@ -30,7 +30,7 @@
     const ter = (x, y) => inM(x, y) ? TER[tI(x, y)] : 0;
     const LANDT = { 1: 1, 2: 1, 3: 1, 8: 1 };
     const isLand = (x, y) => !!LANDT[ter(x, y)];
-    function islandAt(fx, fy) { for (let k = 0; k < ISLANDS.length; k++) for (const [cx, cy, rx, ry] of ISLANDS[k].e) { const d = ((fx - cx) / rx) ** 2 + ((fy - cy) / ry) ** 2; if (d > 1.4) continue; const a = Math.atan2(fy - cy, fx - cx); const n = 0.1 * Math.sin(a * 5 + k * 1.7) + 0.06 * Math.sin(a * 9 + k) + 0.03 * Math.sin(a * 23 + k * 3); if (d < 1 + n) return k; } return -1; }
+    function islandAt(fx, fy) { for (let k = 0; k < ISLANDS.length; k++) for (const [cx, cy, rx, ry] of ISLANDS[k].e) { const d = ((fx - cx) / rx) ** 2 + ((fy - cy) / ry) ** 2; if (d > 1.19) continue; if (d < 0.8) return k; /* the wobble is at most 0.19: only the rim needs the trig */ const a = Math.atan2(fy - cy, fx - cx); const n = 0.1 * Math.sin(a * 5 + k * 1.7) + 0.06 * Math.sin(a * 9 + k) + 0.03 * Math.sin(a * 23 + k * 3); if (d < 1 + n) return k; } return -1; }
     function setT(x, y, v) { if (inM(x, y)) TER[tI(x, y)] = v; }
     function genMap(state) { TER.fill(0); ISL.fill(-1);
       for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) { const k = islandAt(x + 0.5, y + 0.5); if (k >= 0) { TER[tI(x, y)] = 1; ISL[tI(x, y)] = k; } }

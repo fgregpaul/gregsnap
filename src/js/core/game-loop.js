@@ -32,7 +32,7 @@
     };
     const fit = () => {
       if (g._asleep && g.inited) { g._stale = true; return; } /* off-screen: lay out when it wakes (iOS bar changes used to redraw all 120 games) */
-      const r = realRect();
+      const r = realRect(); if (!r.width || !r.height) { g._stale = true; return; } /* not in the page right now */
       const d = Math.min(window.devicePixelRatio || 1, 2);
       g.W = Math.round(r.width); g.H = Math.round(r.height);
       if (!g.W || !g.H) return;
@@ -58,17 +58,15 @@
       canvas.width = g.W * g.d; canvas.height = g.H * g.d; g.ctx.setTransform(g.d, 0, 0, g.d, 0, 0); g._bgc = null; g._ovc = null;
       if (g.inited) { SK = g.sk || SKINS.comic; GM = g; g.draw(); }
     };
-    fit();
+    fit(); g._stale = false;
     SK = g.sk || SKINS.comic; GM = g;
     g.reset(); g.inited = true; g.draw();
-    games.push(g);
   }
   let last = performance.now();
-  let feedBusy = -1e9; /* last time the feed moved (scroll or finger drag); games pause while it moves so scrolling stays smooth */
   let feedLanded = () => false, feedJobs = () => {}; /* set by the feed code: true once the feed sits exactly on a post (no finger down) */
   function frame(t) {
-    const dt = Math.min(0.05, (t - last) / 1000); last = t;
-    const idle = performance.now() - feedBusy > 120 || feedLanded(); /* resume the moment the scroll lands, not 120ms later (that pause read as a freeze) */
+    const dt = clamp((t - last) / 1000, 0.001, 0.05); last = t; /* never zero or negative (physics divides by it): pagerLanded() sets `last` to now, which can be after this frame's timestamp */
+    const idle = feedLanded(); /* games hold still while the feed moves */
     if (idle) feedJobs();
     const g = games[cur];
     if (g && g.w && !paused && idle) { SK = g.sk || SKINS.comic; GM = g; if (g.tick) g.tick(dt); g.draw(); }

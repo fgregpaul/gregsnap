@@ -1,6 +1,7 @@
 core/setup.js
 core/skins.js
 core/draw.js
+core/art.js
 core/game-loop.js
 games/steady-greg.js
 games/gregbit.js
@@ -51,12 +52,14 @@ games/pinball.js
 games/darts.js
 games/bowling.js
 games/batch-5b-rocks-river-fishing-encore-order.js
+games/grand-prix.js
 games/batch-5c-wobble-grandprix-sudoku-wordsearch-inc-boss.js
 games/batch-5d-beltworks-highcard-beatdash.js
 games/batch-5e-gatehop-underworld-hollow-v1.js
 games/batch-5f-boostball-hottime.js
 games/batch-5g-friendbook.js
 games/batch-5h-suspects-hanoi.js
+games/survive-the-night.js
 games/batch-5i-survive-fruitmerge-plinko-creator.js
 games/batch-5j-blockblast-ttt-summit-circlebeat-aimlab.js
 games/galaxy-hunt-64.js

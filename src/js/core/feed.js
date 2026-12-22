@@ -46,7 +46,7 @@
       const recent = SLIDES.slice(-GAP).map(famOf);
       const fresh = TEMPLATES.filter(T => recent.indexOf(T.fam || T.kind) < 0);
       const s = SLIDES.indexOf(ESSAY) < 0 && Math.random() < 0.002 ? ESSAY : genSlide(pick(fresh.length ? fresh : TEMPLATES));
-      SLIDES.push(s); buildSlide(s, SLIDES.length - 1);
+      SLIDES.push(s); games.push(s.game);
     }
   }
 
@@ -164,6 +164,9 @@
   fixH(); window.addEventListener('resize', fixH); window.addEventListener('orientationchange', () => setTimeout(fixH, 250));
   const feed = document.getElementById('feed'), phone = document.getElementById('phone');
   const loadedFonts = {};
+  /* the font stylesheet loads without holding up the page; once it's in, ask again for the fonts on screen */
+  const fontsIn = () => { Object.keys(loadedFonts).forEach(f => { try { document.fonts.load('400 20px "' + f + '"'); document.fonts.load('700 20px "' + f + '"'); } catch (_) {} }); };
+  { const l = document.getElementById('gfonts'); if (l && !l.dataset.ok) l.addEventListener('load', fontsIn); }
   const loadFonts = sk => [sk.font, sk.mono].forEach(f => {
     const m = f.match(/"([^"]+)"/); if (!m || loadedFonts[m[1]]) return; loadedFonts[m[1]] = 1;
     try { document.fonts.load('400 20px "' + m[1] + '"'); document.fonts.load('700 20px "' + m[1] + '"'); } catch (_) {}
@@ -173,33 +176,51 @@
     phone.style.setProperty('--hdc', dark ? '#ffffff' : '#111111');
     phone.style.setProperty('--hdi', dark ? '#111111' : '#ffffff');
     phone.style.setProperty('--hdd', dark ? 'rgba(255,255,255,.72)' : 'rgba(0,0,0,.62)');
+    if (!narrow.matches) document.body.style.setProperty('--amb', AX.solid(sk.bg[0], '#112233'));
     try { if (window.matchMedia('(max-width:699px)').matches) { document.documentElement.style.background = sk.bg[1]; document.body.style.background = sk.bg[1]; document.documentElement.style.setProperty('--sbc', sk.bg[0]); const tc = document.querySelector('meta[name=theme-color]'); if (tc) tc.setAttribute('content', sk.bg[0]); } } catch (_) {}
   };
-  const io = new IntersectionObserver(es => {
-    es.forEach(e => {
-      if (e.isIntersecting) {
-        const i = +e.target.dataset.i;
-        if (i !== cur || !games[i].entered) { cur = i; games[i].entered = true; pendEnter = i; } /* enter() runs when the feed lands (feedJobs), not mid-swipe */
-        { const g = SLIDES[i] && SLIDES[i].game; if (g && g._wake) g._wake(); } /* only if it fell asleep (very fast swiping); no-op otherwise */
-        feed.querySelectorAll('.is-cur').forEach(x => x.classList.remove('is-cur')); e.target.classList.add('is-cur');
-        settleSoon();
-      }
-    });
-  }, { root: feed, threshold: [0.6] });
-  /* heavy per-post work (canvas sleep/wake, theme colours, address bar, music, building posts ahead) waits until the
-     feed stops moving, so it never lands in the middle of a swipe */
-  let settleT = 0, settledAt = -1, pendEnter = -1, jobs = [], jobFor = -1, jobAt = 0;
-  /* the light part (colours, address, music) runs right away; the heavy part (waking canvases near the post, building
-     posts ahead) is queued and done one piece per frame while the feed is still, so it never lands as one big freeze */
+  /* ---------- the pager ----------
+     The feed is not a scroller. Slides sit in #track (slide i at top: (i - base)*100%) and the track is moved with a CSS transform, so the
+     phone's compositor does the animating: swipes stay smooth even while the main thread is busy starting a game.
+     (Before: a snap-scrolling list whose scrollTop was set from JS every frame, with all 200+ posts in the page. On iPhones
+     every landing restyled the whole feed, which was the little hitch at the end of each scroll.)
+     Only posts within WAKE of the current one are in the page at all; the rest are built the first time you get near them.
+     Desktop moves the track with `top` instead of a transform, because the rail there is position:fixed. */
+  const track = document.createElement('div'); track.className = 'track'; feed.appendChild(track);
+  const narrow = window.matchMedia('(max-width:699px)');
+  let moving = false, landAt = 0, moveT = 0, moveRaf = 0, fdrag = null;
+  /* slides sit at top:(i - base)*100% and base becomes the current post on every landing, so the moving layer stays a few screens
+     tall however deep you scroll (Safari would otherwise back one enormous layer) */
+  let base = 0; const topOf = i => (i - base) * 100 + '%';
+  const place = (n, px) => {
+    const i = n - base, v = 'calc(' + (-i * 100) + '% + ' + (px || 0).toFixed(1) + 'px)';
+    if (narrow.matches) { track.style.top = '0'; track.style.transform = px ? 'translate3d(0,' + v + ',0)' : 'translate3d(0,' + (-i * 100) + '%,0)'; }
+    else { track.style.transform = 'none'; track.style.top = v; }
+  };
+  const nowPx = i => track.getBoundingClientRect().top - feed.getBoundingClientRect().top + (i - base) * feed.clientHeight; /* where the track is on screen right now, relative to post i */
+  const pagerLanded = () => { moving = false; clearTimeout(moveT); cancelAnimationFrame(moveRaf); track.style.transition = 'none'; if (base !== cur) { base = cur; for (const el of track.children) el.style.top = topOf(+el.dataset.i); } place(cur, 0); feed.classList.remove('mv'); landAt = last = performance.now(); };
+  feedLanded = () => !moving && !(fdrag && fdrag.on);
+  const setCur = n => {
+    if (SLIDES[cur] && SLIDES[cur].el) SLIDES[cur].el.classList.remove('is-cur');
+    if (n !== cur || !entered) { cur = n; entered = true; pendEnter = n; }
+    ensureAhead(n); attach(n, true);
+    SLIDES[n].el.classList.add('is-cur');
+    for (const el of [...track.children]) { const j = +el.dataset.i; if (Math.abs(j - n) > WAKE + 1) detach(j); } /* never let posts pile up when someone flicks through fast */
+  };
+  let settledAt = -1, pendEnter = -1, entered = false, jobs = [], jobFor = -1, jobAt = 0;
+  /* put post i in the page (building it the first time) with full-size canvas pixels */
+  const attach = (i, soft) => { const s = SLIDES[i]; if (!s) return; if (!s.el) buildSlide(s, i, soft && HEAVY.has(s.title)); else if (!s.el.isConnected) { s.el.style.top = topOf(i); track.appendChild(s.el); } if (s.wait) { if (!soft) s.wait(); } else if (s.game._wake) s.game._wake(); };
+  const detach = i => { const s = SLIDES[i]; if (!s || !s.el || !s.el.isConnected) return; if (s.game._sleep) s.game._sleep(); s.el.remove(); };
+  /* the light part (colours, address, music) runs as the post lands; the heavy part (building the next posts, dropping far
+     ones) is done one piece at a time while the feed is still and no finger is down */
   const settle = () => {
-    settleT = 0; const i = cur;
+    const i = cur;
     if (jobFor !== i) {
       jobFor = i; jobs = [];
-      for (let k = 1; k <= WAKE; k++) [i + k, i - k].forEach(j => { const g = SLIDES[j] && SLIDES[j].game; if (g && g._wake && g._asleep) jobs.push(() => g._wake()); });
-      jobs.push(() => { for (let j = 0; j < SLIDES.length; j++) { const g = SLIDES[j].game; if (g && g._sleep && Math.abs(j - cur) > WAKE) g._sleep(); } });
-      for (let k = SLIDES.length; k <= i + 3; k++) jobs.push(() => ensureAhead(Math.min(SLIDES.length, cur + 3)));
+      for (let k = 1; k <= WAKE; k++) [i + k, i - k].forEach(j => { if (j < 0) return; const s = SLIDES[j]; if (!s || !s.el || !s.el.isConnected) jobs.push(() => { ensureAhead(j); attach(j, true); }); });
+      [i + 1, i + 2, i - 1].forEach(j => jobs.push(() => { const s = SLIDES[j], g = games[cur]; if (!s || !s.wait) return; if (g.state === 'run' && performance.now() - landAt > 1200) return 1; s.wait(); }));
+      jobs.push(() => { track.querySelectorAll('.slide').forEach(el => { const j = +el.dataset.i; if (Math.abs(j - cur) > WAKE) detach(j); }); });
     }
-    { const g = SLIDES[i] && SLIDES[i].game; if (g && g._wake) g._wake(); }
     if (settledAt === i) return; settledAt = i;
     theme(SLIDES[i].sk);
     if (i !== 0) pathOn = true;
@@ -208,28 +229,27 @@
   };
   feedJobs = () => {
     if (fdrag) return;
-    if (pendEnter === cur) { pendEnter = -1; const g = games[cur]; try { if (g && g.enter) g.enter(); } catch (e) { console.error(e); } }
+    if (SLIDES[cur].wait) { SLIDES[cur].wait(); return; } /* swiped to a heavy one before it was ready */
+    if (pendEnter === cur) { pendEnter = -1; const g = games[cur]; g.entered = true; try { if (g && g.enter) g.enter(); } catch (e) { console.error(e); } }
     const now = performance.now();
-    if (settledAt !== cur && feedLanded()) { clearTimeout(settleT); settle(); jobAt = now + 180; return; } /* let the new post's first frames run smooth first */
-    if (jobs.length && jobFor === cur && now >= jobAt) { jobAt = now + 30; const j = jobs.shift(); try { j(); } catch (e) { console.error(e); } }
+    if (settledAt !== cur) { settle(); jobAt = now + 120; return; } /* let the new post's first frames run smooth first */
+    if (jobs.length && jobFor === cur && now >= jobAt) { jobAt = now + 40; const j = jobs.shift(); try { if (j() === 1) { jobs.push(j); jobAt = now + 250; } } catch (e) { console.error(e); } }
   };
-  const settleSoon = () => { clearTimeout(settleT); settleT = setTimeout(() => { if (performance.now() - feedBusy < 120) settleSoon(); else settle(); }, 140); };
-  feed.addEventListener('scroll', () => { feedBusy = performance.now(); if (settleT) settleSoon(); }, { passive: true });
-  const WAKE = 2; /* slides within this many of the current one keep full-size canvases (canvas sleep) */
+  const WAKE = 2; /* posts within this many of the current one are in the page with full-size canvases (canvas sleep) */
   /* saved games: bookmark button on the rail, "Saved" list at the top of search. Stored in localStorage (gregsnap_saved_v1) as [{l: link slug, t: title}], newest first */
   const FAV = { list: [],
     has(s) { const l = linkOf(s); return this.list.some(f => f.l === l); },
     toggle(s) { const l = linkOf(s), k = this.list.findIndex(f => f.l === l); if (k >= 0) this.list.splice(k, 1); else this.list.unshift({ l, t: s.title }); this.save(); return k < 0; },
     save() { try { localStorage.setItem('gregsnap_saved_v1', JSON.stringify(this.list)); } catch (_) {} } };
   try { const a = JSON.parse(localStorage.getItem('gregsnap_saved_v1') || '[]'); if (Array.isArray(a)) FAV.list = a.filter(f => f && typeof f.l === 'string' && typeof f.t === 'string'); } catch (_) {}
-  const buildSlide = (s, i) => {
+  const buildSlide = (s, i, later) => {
     const sk = s.sk; s.liked = false; s.game.sk = sk; loadFonts(sk);
     /* saves count: like TikTok, a fraction of the likes (roughly 6-16%), fixed once per post */
     if (s.saves == null) s.saves = (s.likes || 0) * (0.06 + Math.random() * 0.1);
     const el = document.createElement('section');
-    el.className = 'slide'; el.dataset.i = i;
+    el.className = 'slide'; el.dataset.i = i; s.el = el;
     const bgc = sk.bg[1], tagc = Math.abs(lum(sk.pal[0]) - lum(bgc)) > 0.3 ? sk.pal[0] : sk.fg;
-    el.style.cssText = 'background:' + bgc + ';--sfg:' + sk.fg + ';--sdim:color-mix(in srgb,' + sk.fg + ' 84%,transparent);--stag:' + tagc + ';--sbgc:' + bgc +
+    el.style.cssText = 'top:' + topOf(i) + ';background:' + bgc + ';--sfg:' + sk.fg + ';--sdim:color-mix(in srgb,' + sk.fg + ' 84%,transparent);--stag:' + tagc + ';--sbgc:' + bgc +
       ';--capbg:color-mix(in srgb,' + bgc + ' 93%,transparent);--tfont:' + sk.font + ';--tfw:' + sk.tfw + ';--tsize:' + sk.tsize + 'px;--tcase:' + sk.tcase + ';--tls:' + sk.tls;
     el.innerHTML =
       '<div class="play"><canvas id="g' + i + '" class="' + (s.game.hold ? 'hold' : '') + '" aria-label="' + s.title + ' game"></canvas></div>' +
@@ -250,72 +270,88 @@
         '<div class="gp">a Greg Paul production</div>' +
       '</footer>';
     const av = el.querySelector('.av'); av.style.background = sk.pal[0]; av.style.color = onC(sk.pal[0]);
-    feed.appendChild(el);
+    track.appendChild(el);
     const cv = el.querySelector('canvas');
-    s.game._asleep = Math.abs(i - cur) > WAKE;
-    mount(cv, s.game);
-    if (s.game.bind) s.game.bind(cv);
-    if (!s.game.hold) feedSwipe(cv);
-    io.observe(el);
+    s.game.canvas = cv; feedSwipe(el, s.game);
+    if (later) { const cov = document.createElement('div'); cov.className = 'cover'; cov.innerHTML = '<b></b><i></i>'; cov.firstChild.textContent = s.title; el.querySelector('.play').appendChild(cov); s.wait = () => { s.wait = null; startGame(s, cv); cov.remove(); }; }
+    else startGame(s, cv);
   };
-  SLIDES.forEach(buildSlide);
-  theme(SLIDES[0].sk);
+  const startGame = (s, cv) => { mount(cv, s.game); if (s.game.bind) s.game.bind(cv); };
+  /* these paint a whole world the first time they're drawn (60-300 ms). If one is next in line while you're in the middle of a
+     game it waits behind a title card, and starts when you pause, lose, or swipe to it */
+  const HEAVY = new Set(['Petal Isles', 'Block Isle', 'Pip & Tock: Rift in Time', 'Facet Rush', 'Dune Strike', 'Chess', 'Deepland', 'Greg World', 'Belt Works', 'Hollow Path', 'Greg Kart', 'Suspects', 'Magic City', 'Rail Dash', 'Pop Defense', 'Drop Four', 'jumperdude', 'Fizz Street', 'Moto Seasons', 'Storm Isle', 'Gridlock', 'Sitebreak', 'Galaxy Hunt 64', 'Cliffhangers', 'Overtime']);
+  SLIDES.forEach(s => games.push(s.game)); /* games[i] is always post i's game, built or not */
   if (/[?&]debug/.test(location.search)) window.__gs = { games, SLIDES, SKINS, ensureAhead, get cur() { return cur; }, get skit() { return SKIT; } };
 
-  /* feed scrolling (deliberate only). Game canvases never scroll the page natively (touch-action:none), so taps and small
-     drags in a game can't move the feed by accident. On tap games (not .hold) a clear vertical swipe drags the feed with
-     your finger and moves one post if it went far enough or fast enough; .hold games keep every touch (scroll on the caption/rail). */
-  let fdrag = null, snapT = 0;
-  feedLanded = () => { if (fdrag) return false; const h = feed.clientHeight; return h > 0 && Math.abs(feed.scrollTop - cur * h) < 1.5; };
-  const unsnap = () => { clearTimeout(snapT); feed.style.scrollSnapType = 'none'; };
-  /* glide: the feed's own ease-out to post n, started in the same frame as the release. The browser's smooth scrollTo
-     (used before) sat still for ~80ms after you let go in the home-screen app on iPhones before it started moving.
-     v = finger speed in px/ms (positive = finger moving down); a flick hands its speed over so there's no jolt.
-     Snap stays off while gliding and comes back once the feed sits exactly on the post. */
-  let glideRaf = 0;
+  /* feed scrolling (deliberate only). Nothing here scrolls natively (touch-action:none), so taps and small drags in a game
+     can't move the feed by accident. On tap games (not .hold), the caption and the rail, a clear vertical swipe drags the
+     feed with your finger and moves one post if it went far enough or fast enough; .hold games keep every touch on their canvas. */
+  let dragEnd = -1e9;
+  /* glide to post n. v = finger speed in px/ms (positive = finger moving down); the curve starts at that speed so there's no jolt */
   const glide = (n, v) => {
-    cancelAnimationFrame(glideRaf); glideRaf = 0; unsnap();
-    const h = feed.clientHeight, to = n * h, from = feed.scrollTop, dist = to - from, sv = -(v || 0);
-    const T = Math.sign(sv) === Math.sign(dist) && Math.abs(sv) > 0.1 ? clamp(3 * Math.abs(dist) / Math.abs(sv), 140, 380) : clamp(200 + Math.abs(dist) / Math.max(1, h) * 160, 200, 360);
-    const t0 = performance.now() - 8;
-    const step = () => {
-      glideRaf = 0; if (fdrag && fdrag.on) return; /* grabbed again mid-glide: the finger takes over */
-      const k = Math.min(1, (performance.now() - t0) / T), e = 1 - Math.pow(1 - k, 3);
-      feedBusy = performance.now(); feed.scrollTop = k >= 1 ? to : from + dist * e;
-      if (k < 1) glideRaf = requestAnimationFrame(step); else if (!(fdrag && fdrag.on)) feed.style.scrollSnapType = '';
-    };
-    step();
+    const h = feed.clientHeight || 1, from = nowPx(n), sv = -(v || 0); clearTimeout(moveT); cancelAnimationFrame(moveRaf);
+    setCur(n);
+    if (Math.abs(from) < 0.5) { pagerLanded(); return; }
+    const toward = Math.sign(sv) === Math.sign(from), T = toward && Math.abs(sv) > 0.1 ? clamp(3 * Math.abs(from) / Math.abs(sv), 200, 360) : clamp(230 + Math.abs(from) / h * 130, 230, 380);
+    const sl = toward ? clamp(Math.abs(sv) * T / Math.abs(from), 1.2, 4) : 2.6, x1 = 0.24;
+    moving = true; feed.classList.add('mv'); track.style.transition = 'none'; place(n, from);
+    if (narrow.matches) {
+      void track.offsetWidth; track.style.transition = 'transform ' + T.toFixed(0) + 'ms cubic-bezier(' + x1 + ',' + Math.min(1, sl * x1).toFixed(3) + ',.32,1)'; place(n, 0);
+      moveT = setTimeout(pagerLanded, T + 20);
+    } else {
+      const t0 = performance.now(), step = () => { const k = Math.min(1, (performance.now() - t0) / T); place(n, from * Math.pow(1 - k, 3)); if (k < 1) moveRaf = requestAnimationFrame(step); else pagerLanded(); };
+      moveRaf = requestAnimationFrame(step);
+    }
   };
-  function feedSwipe(cv) {
-    cv.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' || paused) return; if (fdrag) { fdrag.multi = true; return; } fdrag = { id: e.pointerId, cv, x: e.clientX, y: e.clientY, t: performance.now(), top: feed.scrollTop, i0: cur, on: false, multi: false }; });
-    cv.addEventListener('pointermove', e => {
+  const jump = n => { n = clamp(Math.round(n) || 0, 0, 1e6); ensureAhead(n); attach(n); setCur(n); pagerLanded(); };
+  function feedSwipe(el, game) {
+    const mine = e => { const t = e.target; if (moving) return true; /* mid-glide every touch is the feed's, even on a .hold game */ if (t.tagName === 'CANVAS') return !game.hold; return !!(t.closest && t.closest('.cap,.rail')); };
+    el.addEventListener('pointerdown', e => {
+      if (!e.isTrusted || e.pointerType === 'mouse' || paused || SOLO || !mine(e)) return; if (fdrag) { fdrag.multi = true; return; }
+      fdrag = { id: e.pointerId, tg: e.target, x: e.clientX, y: e.clientY, i0: cur, on: false, multi: false, y0: e.clientY, H: [[e.timeStamp, e.clientY]] };
+    });
+    el.addEventListener('pointermove', e => {
       const d = fdrag; if (!d || d.id !== e.pointerId || d.multi) return; const dx = e.clientX - d.x, dy = e.clientY - d.y;
-      if (!d.on) { if (Math.abs(dy) > 18 && Math.abs(dy) > Math.abs(dx) * 1.4) { d.on = true; unsnap(); try { cv.dispatchEvent(new PointerEvent('pointercancel', { pointerId: e.pointerId, pointerType: e.pointerType, bubbles: true })); } catch (_) {} d.y = e.clientY - Math.sign(dy) * 18; } else return; }
-      feedBusy = performance.now(); d.want = Math.max(0, d.top - (e.clientY - d.y)); if (!d.raf) d.raf = requestAnimationFrame(() => { d.raf = 0; if (fdrag === d) feed.scrollTop = d.want; }); d.lastY = e.clientY; const nt = performance.now(); (d.hist || (d.hist = [])).push([nt, e.clientY]); while (d.hist.length > 2 && nt - d.hist[1][0] > 110) d.hist.shift();
+      if (!d.on) {
+        if (!(Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx) * 1.4)) { d.H.push([e.timeStamp, e.clientY]); while (d.H.length > 2 && e.timeStamp - d.H[1][0] > 90) d.H.shift(); return; }
+        d.base = nowPx(cur); d.on = true; d.i0 = cur; clearTimeout(moveT); cancelAnimationFrame(moveRaf); moving = false; track.style.transition = 'none'; feed.classList.add('mv'); /* takes over mid-glide too */
+        try { if (d.tg.tagName === 'CANVAS') d.tg.dispatchEvent(new PointerEvent('pointercancel', { pointerId: e.pointerId, pointerType: e.pointerType, bubbles: true })); } catch (_) {}
+        d.y = e.clientY; if (jobs.length || !SLIDES[cur + 1] || !SLIDES[cur + 1].el) { ensureAhead(cur + 1); const j = dy < 0 ? cur + 1 : cur - 1; if (j >= 0) attach(j, true); }
+      }
+      const p = d.base + e.clientY - d.y; d.px = cur === 0 && p > 0 ? p * 0.3 : p; if (!d.raf) d.raf = requestAnimationFrame(() => { d.raf = 0; if (fdrag === d) place(d.i0, d.px); });
+      const nt = e.timeStamp; d.H.push([nt, e.clientY]); /* event times, not now(): on a busy phone several moves arrive in one go */ while (d.H.length > 2 && nt - d.H[1][0] > 90) d.H.shift();
     });
     const end = e => {
       const d = fdrag; if (!d || d.id !== e.pointerId || !e.isTrusted) return; fdrag = null; if (!d.on) return;
-      const dy = (d.lastY != null ? d.lastY : e.clientY) - d.y, h = feed.clientHeight, H = d.hist || [], o = H[0], q = H[H.length - 1], v = o && q && q[0] > o[0] ? (q[1] - o[1]) / Math.max(16, q[0] - o[0]) : 0;
-      const dir = dy < -h * 0.16 || (v < -0.35 && dy < -30) ? 1 : dy > h * 0.16 || (v > 0.35 && dy > 30) ? -1 : 0;
-      const n = Math.max(0, d.i0 + dir); glide(n, v); ensureAhead(n);
+      dragEnd = performance.now(); place(d.i0, d.px || 0);
+      const dy = d.px || 0, h = feed.clientHeight, o = d.H[0], q = d.H[d.H.length - 1], v = o && q && q[0] > o[0] && e.timeStamp - q[0] < 80 ? (q[1] - o[1]) / Math.max(16, q[0] - o[0]) : 0;
+      const fy = q ? q[1] - d.y0 : 0, dir = v < -0.3 && fy < -14 ? 1 : v > 0.3 && fy > 14 ? -1 : /* a flick counts by finger travel, so quick flicks during a glide each move one post */ Math.abs(v) < 0.3 && dy < -h * 0.22 ? 1 : Math.abs(v) < 0.3 && dy > h * 0.22 ? -1 : 0;
+      glide(Math.max(0, d.i0 + dir), v);
     };
-    cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
   }
-  /* keep the current post lined up when the feed changes size (iOS address bar, keyboard, rotation); otherwise the
-     snap could land several posts away, which looked like the feed scrolling on its own */
-  { let lh = 0; try { new ResizeObserver(() => { const h = feed.clientHeight; if (!h || h === lh) return; lh = h; if (fdrag) return; const k = cur; feed.scrollTo({ top: k * h }); requestAnimationFrame(() => feed.scrollTo({ top: k * h })); }).observe(feed); } catch (_) {} }
+  feed.addEventListener('click', e => { if (performance.now() - dragEnd < 90) { e.stopPropagation(); e.preventDefault(); } }, true); /* a swipe that started on a button isn't a press */
+  /* older code (and the tests) still "scrolls" the feed: same names, new pager */
+  try {
+    const nat = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
+    feed.addEventListener('scroll', () => { nat.set.call(feed, 0); }, { passive: true }); /* focusing something off-screen must not shift the track */
+    Object.defineProperty(feed, 'scrollTop', { get: () => cur * feed.clientHeight, set: v => jump(v / (feed.clientHeight || 1)) });
+    feed.scrollTo = (o, y) => jump((typeof o === 'object' ? o.top : y) / (feed.clientHeight || 1));
+  } catch (_) {}
+  narrow.addEventListener('change', () => pagerLanded());
+  jump(0); theme(SLIDES[0].sk);
   /* mouse wheel / trackpad: one post per gesture, momentum can't skip posts or nudge the feed */
   { let acc = 0, lock = 0, last = 0;
     feed.addEventListener('wheel', e => {
-      if (e.defaultPrevented || e.ctrlKey) return; const ess = e.target.closest && e.target.closest('.essay'); if (ess && ess.scrollHeight > ess.clientHeight + 2) return;
+      if (e.defaultPrevented || e.ctrlKey || SOLO) return; const ess = e.target.closest && e.target.closest('.essay'); if (ess && ess.scrollHeight > ess.clientHeight + 2) return;
       e.preventDefault(); const now = performance.now(), dy = e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY;
       if (now - last > 220) { acc = 0; lock = 0; } last = now; if (lock) return; acc += dy;
-      if (Math.abs(acc) > 60) { const d = acc > 0 ? 1 : -1; acc = 0; lock = 1; go(d); }
+      if (Math.abs(acc) > 40) { const d = acc > 0 ? 1 : -1; acc = 0; lock = 1; go(d); }
     }, { passive: false });
   }
   const go = d => {
+    if (SOLO) return;
     const n = Math.max(0, cur + d);
-    ensureAhead(n);
-    glide(n, 0);
+    ensureAhead(n); attach(n, true); glide(n, 0);
   };
 
